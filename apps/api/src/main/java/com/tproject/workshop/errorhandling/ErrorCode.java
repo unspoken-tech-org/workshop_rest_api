@@ -21,6 +21,22 @@ public enum ErrorCode {
             "service-order.undo-close.expired",
             HttpStatus.CONFLICT,
             "Prazo para Desfazer Encerrado"),
+    CUSTOMER_DEVICE_HAS_OPEN_ORDER(
+            "customer-device.has-open-order", HttpStatus.CONFLICT, "Aparelho com OS Aberta"),
+    NO_PREVIOUS_DELIVERED_ORDER(
+            "service-order.no-previous-delivered-order",
+            HttpStatus.CONFLICT,
+            "Aparelho sem OS Entregue"),
+    REVISION_NOT_CHARGEABLE(
+            "service-order.revision-not-chargeable", HttpStatus.CONFLICT, "Revisão sem Cobrança"),
+    SERVICE_ORDER_HAS_PAYMENTS(
+            "service-order.has-payments", HttpStatus.CONFLICT, "OS com Pagamentos"),
+    SERVICE_ORDER_HAS_SUBSEQUENT_ORDER(
+            "service-order.has-subsequent-order", HttpStatus.CONFLICT, "OS Posterior no Aparelho"),
+    DEPARTURE_DATE_NOT_ALLOWED_OPEN(
+            "service-order.departure-date-not-allowed-open",
+            HttpStatus.BAD_REQUEST,
+            "Data de Saída em OS Aberta"),
     CUSTOMER_DEVICE_DISPOSED(
             "customer-device.disposed", HttpStatus.CONFLICT, "Aparelho Descartado"),
     IDEMPOTENCY_KEY_REUSED(

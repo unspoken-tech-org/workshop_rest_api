@@ -256,6 +256,61 @@ class ServiceOrderTest {
                 .contains(tuple(DeviceHistoryFieldEnum.CUSTOMER_DEVICE.getField(), "10", "20"));
     }
 
+    @Test
+    void markRevision_shouldClearChargeableValuesWithHistory() {
+        ServiceOrder order = openOrder();
+        order.updateDetails(
+                "Não liga", null, null, new BigDecimal("50.00"), new BigDecimal("200"), null);
+
+        order.markRevision(true);
+
+        assertThat(order.getBudgetFee()).isZero();
+        assertThat(order.getServiceValue()).isZero();
+        assertThat(order.getDeviceHistory())
+                .extracting(ServiceOrderHistory::getFieldName, ServiceOrderHistory::getOldValue)
+                .contains(
+                        tuple(DeviceHistoryFieldEnum.BUDGET_FEE.getField(), "50.00"),
+                        tuple(DeviceHistoryFieldEnum.SERVICE_VALUE.getField(), "200"));
+    }
+
+    @Test
+    void updateDetails_shouldRejectChargeOnRevision() {
+        ServiceOrder order = openOrder();
+        order.markRevision(true);
+
+        assertThatThrownBy(() ->
+                        order.updateDetails(
+                                "Não liga", null, null, BigDecimal.ZERO, BigDecimal.TEN, null))
+                .isInstanceOf(ServiceOrderConflictException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.REVISION_NOT_CHARGEABLE);
+    }
+
+    @Test
+    void changeStatus_shouldRestoreWarrantyWhenLeavingNaoAprovado() {
+        ServiceOrder order = openOrder();
+        order.changeWarrantyDays(45);
+
+        order.changeStatus(DeviceStatusEnum.NAO_APROVADO, NOW);
+        assertThat(order.getWarrantyDays()).isNull();
+
+        order.changeStatus(DeviceStatusEnum.APROVADO, NOW);
+        assertThat(order.getWarrantyDays()).isEqualTo(45);
+    }
+
+    @Test
+    void correctDepartureDate_shouldRejectOpenOrder() {
+        ServiceOrder order = openOrder();
+
+        assertThatThrownBy(() ->
+                        order.correctDepartureDate(
+                                LocalDateTime.of(2026, 1, 1, 10, 0),
+                                LocalDateTime.of(2026, 1, 2, 10, 0)))
+                .isInstanceOf(ServiceOrderConflictException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.DEPARTURE_DATE_NOT_ALLOWED_OPEN);
+    }
+
     private static void assertConflict(Runnable action) {
         assertThatThrownBy(action::run)
                 .isInstanceOf(ServiceOrderConflictException.class)

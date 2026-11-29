@@ -11,7 +11,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 public class IdempotencyConfig {
 
     /** Paths (POST) that honour {@code Idempotency-Key}. Add new endpoints here. */
-    static final String[] IDEMPOTENT_PATHS = {"/v1/payment"};
+    static final String[] IDEMPOTENT_PATHS = {"/v1/payment", "/v1/service-orders"};
 
     /** After the Spring Security chain (order -100), so the principal is already set. */
     private static final int ORDER_AFTER_SECURITY = -50;
