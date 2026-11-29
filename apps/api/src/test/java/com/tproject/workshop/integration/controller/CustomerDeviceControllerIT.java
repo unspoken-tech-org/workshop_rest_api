@@ -1,0 +1,411 @@
+package com.tproject.workshop.integration.controller;
+
+import static io.restassured.RestAssured.given;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.tproject.workshop.integration.support.AbstractIntegrationTest;
+import com.tproject.workshop.support.fixtures.IntegrationFixtures;
+import io.restassured.http.ContentType;
+import io.restassured.path.json.JsonPath;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
+import org.springframework.http.HttpStatus;
+
+/**
+ * Integration tests for Feature 24 phase 2c ({@code /v1/customer-devices} and {@code
+ * /v1/customers/lookup}), without JSON snapshots.
+ */
+class CustomerDeviceControllerIT extends AbstractIntegrationTest {
+
+    @Autowired private ApplicationContext context;
+
+    private IntegrationFixtures fixtures;
+    private int customerId;
+    private int technicianId;
+    private int brandModelTypeId;
+
+    @BeforeEach
+    void seed() {
+        fixtures = new IntegrationFixtures(jdbcTemplate, context);
+        fixtures.adminApiKey();
+        customerId = fixtures.customer("Aparelho Cliente");
+        technicianId = fixtures.technician("Aparelho Tech", "T020");
+        brandModelTypeId = fixtures.anyBrandModelType();
+    }
+
+    @Test
+    @DisplayName("POST and PATCH /v1/customer-devices create and update physical device")
+    void shouldCreateAndUpdateCustomerDevice() {
+        Map<String, Object> createBody =
+                Map.of(
+                        "customerId",
+                        customerId,
+                        "typeBrandModel",
+                        Map.of("type", "Furadeira", "brand", "Bosch", "model", "GSB 550"),
+                        "colors",
+                        List.of("azul"),
+                        "serialNumber",
+                        "SN-100",
+                        "label",
+                        "Furadeira principal",
+                        "physicalNotes",
+                        "Sem maleta");
+
+        JsonPath created =
+                given().spec(getAuthenticatedSpec())
+                        .contentType(ContentType.JSON)
+                        .body(createBody)
+                        .when()
+                        .post("/v1/customer-devices")
+                        .then()
+                        .statusCode(HttpStatus.CREATED.value())
+                        .extract()
+                        .jsonPath();
+
+        int deviceId = created.getInt("id");
+        assertThat(created.getString("code")).isEqualTo("AP-" + deviceId);
+        assertThat(created.getString("serialNumber")).isEqualTo("SN-100");
+        assertThat(created.getString("label")).isEqualTo("Furadeira principal");
+        assertThat(created.getBoolean("disposed")).isFalse();
+        assertThat(created.getBoolean("hasOpenOrder")).isFalse();
+
+        Map<String, Object> patchBody =
+                Map.of(
+                        "label", "Furadeira reserva",
+                        "physicalNotes", "Cabo remendado");
+
+        JsonPath updated =
+                given().spec(getAuthenticatedSpec())
+                        .contentType(ContentType.JSON)
+                        .body(patchBody)
+                        .when()
+                        .patch("/v1/customer-devices/{id}", deviceId)
+                        .then()
+                        .statusCode(HttpStatus.OK.value())
+                        .extract()
+                        .jsonPath();
+
+        assertThat(updated.getString("label")).isEqualTo("Furadeira reserva");
+        assertThat(updated.getString("physicalNotes")).isEqualTo("Cabo remendado");
+        assertThat(updated.getString("serialNumber")).isEqualTo("SN-100");
+    }
+
+    @Test
+    @DisplayName("GET /v1/customers/{customerId}/devices and GET /v1/customer-devices/{id}")
+    void shouldListCustomerDevicesAndGetDetail() {
+        int deliveredOrder =
+                fixtures.device(customerId, brandModelTypeId, technicianId, "ENTREGUE");
+        int deviceId = customerDeviceOf(deliveredOrder);
+        Instant departure = Instant.now().minus(10, ChronoUnit.DAYS);
+        jdbcTemplate.update(
+                "UPDATE devices SET departure_date = ?, closed_at = ?, warranty_days = 90 WHERE id = ?",
+                Timestamp.from(departure),
+                Timestamp.from(departure),
+                deliveredOrder);
+
+        JsonPath list =
+                given().spec(getAuthenticatedSpec())
+                        .when()
+                        .get("/v1/customers/{customerId}/devices", customerId)
+                        .then()
+                        .statusCode(HttpStatus.OK.value())
+                        .extract()
+                        .jsonPath();
+
+        assertThat(list.getList("$")).hasSize(1);
+        assertThat(list.getInt("[0].id")).isEqualTo(deviceId);
+        assertThat(list.getString("[0].code")).isEqualTo("AP-" + deviceId);
+        assertThat(list.getInt("[0].orderCount")).isEqualTo(1);
+        assertThat(list.getBoolean("[0].inWarranty")).isTrue();
+        assertThat(list.getBoolean("[0].disposed")).isFalse();
+        assertThat(list.getBoolean("[0].hasOpenOrder")).isFalse();
+
+        JsonPath detail =
+                given().spec(getAuthenticatedSpec())
+                        .when()
+                        .get("/v1/customer-devices/{id}", deviceId)
+                        .then()
+                        .statusCode(HttpStatus.OK.value())
+                        .extract()
+                        .jsonPath();
+
+        assertThat(detail.getInt("id")).isEqualTo(deviceId);
+        assertThat(detail.getList("orders")).hasSize(1);
+        assertThat(detail.getInt("orders[0].id")).isEqualTo(deliveredOrder);
+
+        given().spec(getAuthenticatedSpec())
+                .when()
+                .get("/v1/customer-devices/{id}", 999999)
+                .then()
+                .statusCode(HttpStatus.NOT_FOUND.value());
+
+        given().spec(getAuthenticatedSpec())
+                .when()
+                .get("/v1/customers/{customerId}/devices", 999999)
+                .then()
+                .statusCode(HttpStatus.NOT_FOUND.value());
+    }
+
+    @Test
+    @DisplayName(
+            "POST /v1/customer-devices/{id}/merge moves orders, records history, and copies fields")
+    void shouldMergeSequentialDuplicateDevices() {
+        int order1 = fixtures.device(customerId, brandModelTypeId, technicianId, "ENTREGUE");
+        int order2 = fixtures.device(customerId, brandModelTypeId, technicianId, "ENTREGUE");
+        int targetDevice = customerDeviceOf(order1);
+        int sourceDevice = customerDeviceOf(order2);
+
+        setOrderDates(order1, "2026-01-01 10:00:00", "2026-01-10 18:00:00");
+        // Same-day re-entry must NOT be treated as overlap (strict <)
+        setOrderDates(order2, "2026-01-10 14:00:00", "2026-01-20 18:00:00");
+        jdbcTemplate.update(
+                "UPDATE customer_devices SET label = 'Aparelho cozinha', serial_number = 'SN-XYZ' WHERE id = ?",
+                sourceDevice);
+
+        JsonPath merged =
+                given().spec(getAuthenticatedSpec())
+                        .contentType(ContentType.JSON)
+                        .body(Map.of("sourceIds", List.of(sourceDevice)))
+                        .when()
+                        .post("/v1/customer-devices/{id}/merge", targetDevice)
+                        .then()
+                        .statusCode(HttpStatus.OK.value())
+                        .extract()
+                        .jsonPath();
+
+        assertThat(merged.getInt("id")).isEqualTo(targetDevice);
+        assertThat(merged.getString("label")).isEqualTo("Aparelho cozinha");
+        assertThat(merged.getString("serialNumber")).isEqualTo("SN-XYZ");
+        assertThat(merged.getList("orders.id", Integer.class))
+                .containsExactlyInAnyOrder(order1, order2);
+
+        Integer remainingSource =
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM customer_devices WHERE id = ?",
+                        Integer.class,
+                        sourceDevice);
+        assertThat(remainingSource).isZero();
+
+        Integer historyCount =
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM device_history WHERE id_device = ? AND field_name = 'customer_device' AND old_value = ? AND new_value = ?",
+                        Integer.class,
+                        order2,
+                        String.valueOf(sourceDevice),
+                        String.valueOf(targetDevice));
+        assertThat(historyCount).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName(
+            "POST /v1/customer-devices/{id}/merge rejects another customer, overlaps, and non-last DESCARTADO")
+    void shouldRejectInvalidMerges() {
+        int otherCustomer =
+                fixtures.customer("Outro Cliente", "52998224725", "feminino", "outro@example.com");
+        int orderTarget = fixtures.device(customerId, brandModelTypeId, technicianId, "ENTREGUE");
+        int orderOtherCustomer =
+                fixtures.device(otherCustomer, brandModelTypeId, technicianId, "ENTREGUE");
+        int targetDevice = customerDeviceOf(orderTarget);
+        int otherDevice = customerDeviceOf(orderOtherCustomer);
+
+        JsonPath diffCustomer =
+                given().spec(getAuthenticatedSpec())
+                        .contentType(ContentType.JSON)
+                        .body(Map.of("sourceIds", List.of(otherDevice)))
+                        .when()
+                        .post("/v1/customer-devices/{id}/merge", targetDevice)
+                        .then()
+                        .statusCode(HttpStatus.CONFLICT.value())
+                        .extract()
+                        .jsonPath();
+        assertThat(diffCustomer.getString("code"))
+                .isEqualTo("customer-device.merge-different-customer");
+
+        // Overlapping visits
+        int overlapOrder = fixtures.device(customerId, brandModelTypeId, technicianId, "ENTREGUE");
+        int overlapDevice = customerDeviceOf(overlapOrder);
+        setOrderDates(orderTarget, "2026-01-01 10:00:00", "2026-01-15 18:00:00");
+        setOrderDates(overlapOrder, "2026-01-10 10:00:00", "2026-01-20 18:00:00");
+
+        JsonPath overlapResp =
+                given().spec(getAuthenticatedSpec())
+                        .contentType(ContentType.JSON)
+                        .body(Map.of("sourceIds", List.of(overlapDevice)))
+                        .when()
+                        .post("/v1/customer-devices/{id}/merge", targetDevice)
+                        .then()
+                        .statusCode(HttpStatus.CONFLICT.value())
+                        .extract()
+                        .jsonPath();
+        assertThat(overlapResp.getString("code"))
+                .isEqualTo("customer-device.merge-overlapping-orders");
+
+        // DESCARTADO not last chronologically
+        int disposedOrder =
+                fixtures.device(customerId, brandModelTypeId, technicianId, "DESCARTADO");
+        int disposedDevice = customerDeviceOf(disposedOrder);
+        setOrderDates(disposedOrder, "2025-12-01 10:00:00", "2025-12-05 18:00:00");
+
+        JsonPath disposedResp =
+                given().spec(getAuthenticatedSpec())
+                        .contentType(ContentType.JSON)
+                        .body(Map.of("sourceIds", List.of(disposedDevice)))
+                        .when()
+                        .post("/v1/customer-devices/{id}/merge", targetDevice)
+                        .then()
+                        .statusCode(HttpStatus.CONFLICT.value())
+                        .extract()
+                        .jsonPath();
+        assertThat(disposedResp.getString("code"))
+                .isEqualTo("customer-device.merge-disposed-not-last");
+    }
+
+    @Test
+    @DisplayName("Duplicate candidates on detail and paginated endpoint exclude overlapping pairs")
+    void shouldSuggestDuplicateCandidatesWithoutOverlappingPairs() {
+        int o1 = fixtures.device(customerId, brandModelTypeId, technicianId, "ENTREGUE");
+        int o2 = fixtures.device(customerId, brandModelTypeId, technicianId, "ENTREGUE");
+        int o3 = fixtures.device(customerId, brandModelTypeId, technicianId, "ENTREGUE");
+        int d1 = customerDeviceOf(o1);
+        int d2 = customerDeviceOf(o2);
+        int d3 = customerDeviceOf(o3);
+
+        // d1 and d2 overlap; d3 is sequential with both
+        setOrderDates(o1, "2026-01-01 10:00:00", "2026-01-15 18:00:00");
+        setOrderDates(o2, "2026-01-05 10:00:00", "2026-01-20 18:00:00");
+        setOrderDates(o3, "2026-03-01 10:00:00", "2026-03-10 18:00:00");
+
+        JsonPath detailD1 =
+                given().spec(getAuthenticatedSpec())
+                        .when()
+                        .get("/v1/customer-devices/{id}", d1)
+                        .then()
+                        .statusCode(HttpStatus.OK.value())
+                        .extract()
+                        .jsonPath();
+        assertThat(detailD1.getList("duplicateCandidateIds", Integer.class)).containsExactly(d3);
+
+        JsonPath candidatesPage =
+                given().spec(getAuthenticatedSpec())
+                        .queryParam("page", 0)
+                        .queryParam("size", 10)
+                        .when()
+                        .get("/v1/customer-devices/duplicate-candidates")
+                        .then()
+                        .statusCode(HttpStatus.OK.value())
+                        .extract()
+                        .jsonPath();
+
+        assertThat(candidatesPage.getLong("totalElements")).isGreaterThanOrEqualTo(1L);
+        List<Integer> groupDeviceIds =
+                candidatesPage.getList("content[0].devices.id", Integer.class);
+        assertThat(groupDeviceIds).containsExactly(d1, d3);
+        assertThat(groupDeviceIds).doesNotContain(d2);
+    }
+
+    @Test
+    @DisplayName(
+            "GET /v1/customers/lookup resolves AP-XXXX, OS-XXXX, digits, text, and missing codes")
+    void shouldLookupCustomersByAllModes() {
+        int orderId = fixtures.device(customerId, brandModelTypeId, technicianId, "NOVO");
+        int deviceId = customerDeviceOf(orderId);
+
+        // AP-XXXX
+        JsonPath byAp =
+                given().spec(getAuthenticatedSpec())
+                        .queryParam("q", "AP-" + deviceId)
+                        .when()
+                        .get("/v1/customers/lookup")
+                        .then()
+                        .statusCode(HttpStatus.OK.value())
+                        .extract()
+                        .jsonPath();
+        assertThat(byAp.getLong("totalElements")).isEqualTo(1L);
+        assertThat(byAp.getInt("content[0].customerId")).isEqualTo(customerId);
+        assertThat(byAp.getString("content[0].matchedBy")).isEqualTo("DEVICE");
+        assertThat(byAp.getInt("content[0].matchedCustomerDeviceId")).isEqualTo(deviceId);
+
+        // Missing AP-XXXX -> empty page (200, not 404)
+        JsonPath missingAp =
+                given().spec(getAuthenticatedSpec())
+                        .queryParam("q", "AP-999999")
+                        .when()
+                        .get("/v1/customers/lookup")
+                        .then()
+                        .statusCode(HttpStatus.OK.value())
+                        .extract()
+                        .jsonPath();
+        assertThat(missingAp.getLong("totalElements")).isZero();
+        assertThat(missingAp.getList("content")).isEmpty();
+
+        // OS-XXXX
+        JsonPath byOs =
+                given().spec(getAuthenticatedSpec())
+                        .queryParam("q", "os-" + orderId)
+                        .when()
+                        .get("/v1/customers/lookup")
+                        .then()
+                        .statusCode(HttpStatus.OK.value())
+                        .extract()
+                        .jsonPath();
+        assertThat(byOs.getLong("totalElements")).isEqualTo(1L);
+        assertThat(byOs.getString("content[0].matchedBy")).isEqualTo("ORDER");
+        assertThat(byOs.getInt("content[0].matchedServiceOrderId")).isEqualTo(orderId);
+        assertThat(byOs.getInt("content[0].matchedCustomerDeviceId")).isEqualTo(deviceId);
+
+        // Pure digits -> ORDER first
+        JsonPath byDigits =
+                given().spec(getAuthenticatedSpec())
+                        .queryParam("q", String.valueOf(orderId))
+                        .when()
+                        .get("/v1/customers/lookup")
+                        .then()
+                        .statusCode(HttpStatus.OK.value())
+                        .extract()
+                        .jsonPath();
+        assertThat(byDigits.getLong("totalElements")).isGreaterThanOrEqualTo(1L);
+        assertThat(byDigits.getString("content[0].matchedBy")).isEqualTo("ORDER");
+        assertThat(byDigits.getInt("content[0].matchedServiceOrderId")).isEqualTo(orderId);
+
+        // Name text
+        JsonPath byText =
+                given().spec(getAuthenticatedSpec())
+                        .queryParam("q", "Aparelho Cliente")
+                        .when()
+                        .get("/v1/customers/lookup")
+                        .then()
+                        .statusCode(HttpStatus.OK.value())
+                        .extract()
+                        .jsonPath();
+        assertThat(byText.getLong("totalElements")).isGreaterThanOrEqualTo(1L);
+        assertThat(byText.getString("content[0].matchedBy")).isEqualTo("CUSTOMER");
+        assertThat(byText.getInt("content[0].customerId")).isEqualTo(customerId);
+    }
+
+    private int customerDeviceOf(int orderId) {
+        Integer id =
+                jdbcTemplate.queryForObject(
+                        "SELECT id_customer_device FROM devices WHERE id = ?",
+                        Integer.class,
+                        orderId);
+        assertThat(id).isNotNull();
+        return id;
+    }
+
+    private void setOrderDates(int orderId, String entry, String departure) {
+        jdbcTemplate.update(
+                "UPDATE devices SET entry_date = ?, departure_date = ?, closed_at = ? WHERE id = ?",
+                Timestamp.valueOf(entry),
+                Timestamp.valueOf(departure),
+                Timestamp.valueOf(departure),
+                orderId);
+    }
+}

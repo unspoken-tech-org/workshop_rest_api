@@ -61,6 +61,8 @@ public interface DeviceRepository extends JpaRepository<ServiceOrder, Integer> {
     Optional<ServiceOrder> findFirstByCustomerDeviceIdAndDeviceStatusOrderByDepartureDateDescIdDesc(
             int customerDeviceId, DeviceStatusEnum status);
 
+    List<ServiceOrder> findByCustomerDeviceIdIn(List<Integer> customerDeviceIds);
+
     @Modifying
     @Query("UPDATE ServiceOrder d SET d.lastViewedAt = :lastViewedAt WHERE d.id = :deviceId")
     int updateLastViewedAt(
