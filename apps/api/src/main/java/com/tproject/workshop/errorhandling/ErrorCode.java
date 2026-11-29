@@ -23,6 +23,18 @@ public enum ErrorCode {
             "Prazo para Desfazer Encerrado"),
     CUSTOMER_DEVICE_DISPOSED(
             "customer-device.disposed", HttpStatus.CONFLICT, "Aparelho Descartado"),
+    CUSTOMER_DEVICE_MERGE_DIFFERENT_CUSTOMER(
+            "customer-device.merge-different-customer",
+            HttpStatus.CONFLICT,
+            "Aparelhos de Clientes Diferentes"),
+    CUSTOMER_DEVICE_MERGE_OVERLAPPING_ORDERS(
+            "customer-device.merge-overlapping-orders",
+            HttpStatus.CONFLICT,
+            "Passagens Sobrepostas"),
+    CUSTOMER_DEVICE_MERGE_DISPOSED_NOT_LAST(
+            "customer-device.merge-disposed-not-last",
+            HttpStatus.CONFLICT,
+            "Descarte Fora de Ordem Cronológica"),
     IDEMPOTENCY_KEY_REUSED(
             "idempotency.key.reused",
             HttpStatus.UNPROCESSABLE_ENTITY,

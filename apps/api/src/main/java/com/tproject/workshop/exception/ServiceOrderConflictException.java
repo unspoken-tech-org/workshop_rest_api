@@ -41,4 +41,28 @@ public class ServiceOrderConflictException extends DomainException {
                         "O aparelho AP-%d foi descartado e não pode receber uma nova OS.",
                         customerDeviceId));
     }
+
+    public static ServiceOrderConflictException mergeDifferentCustomer(int targetId, int sourceId) {
+        return new ServiceOrderConflictException(
+                ErrorCode.CUSTOMER_DEVICE_MERGE_DIFFERENT_CUSTOMER,
+                String.format(
+                        "Não é possível unificar AP-%d em AP-%d: pertencem a clientes diferentes.",
+                        sourceId, targetId));
+    }
+
+    public static ServiceOrderConflictException mergeOverlappingOrders(int deviceA, int deviceB) {
+        return new ServiceOrderConflictException(
+                ErrorCode.CUSTOMER_DEVICE_MERGE_OVERLAPPING_ORDERS,
+                String.format(
+                        "Não é possível unificar: AP-%d e AP-%d estiveram na oficina ao mesmo tempo.",
+                        deviceA, deviceB));
+    }
+
+    public static ServiceOrderConflictException mergeDisposedNotLast(int disposedOrderId) {
+        return new ServiceOrderConflictException(
+                ErrorCode.CUSTOMER_DEVICE_MERGE_DISPOSED_NOT_LAST,
+                String.format(
+                        "Não é possível unificar: a OS %d (DESCARTADO) precisa ser a última passagem cronológica.",
+                        disposedOrderId));
+    }
 }

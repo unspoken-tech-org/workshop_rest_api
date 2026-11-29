@@ -17,6 +17,8 @@ public interface DeviceRepository extends JpaRepository<ServiceOrder, Integer> {
     /** Whether any order of the physical device has the status (decision 3: disposed device). */
     boolean existsByCustomerDeviceIdAndDeviceStatus(int customerDeviceId, DeviceStatusEnum status);
 
+    List<ServiceOrder> findByCustomerDeviceIdIn(List<Integer> customerDeviceIds);
+
     @Modifying
     @Query("UPDATE ServiceOrder d SET d.lastViewedAt = :lastViewedAt WHERE d.id = :deviceId")
     int updateLastViewedAt(

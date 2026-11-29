@@ -418,6 +418,19 @@ public class ServiceOrder {
                 .orElseThrow(() -> ServiceOrderConflictException.undoCloseExpired(id));
     }
 
+    /**
+     * Reassigns this order to another physical device during a duplicate-device merge (decision
+     * 11), syncing the legacy catalog columns and recording the move in history.
+     */
+    public void reassignCustomerDevice(CustomerDevice target) {
+        String oldCode = this.customerDevice != null ? "AP-" + this.customerDevice.getId() : "";
+        String newCode = "AP-" + target.getId();
+        this.customerDevice = target;
+        this.brandsModelsTypes = target.getBrandsModelsTypes();
+        this.colorIds = new ArrayList<>(target.getColorIds());
+        addHistory(DeviceHistoryFieldEnum.CUSTOMER_DEVICE, oldCode, newCode);
+    }
+
     private void ensureOpen() {
         if (isClosed()) {
             throw ServiceOrderConflictException.closed(id);
