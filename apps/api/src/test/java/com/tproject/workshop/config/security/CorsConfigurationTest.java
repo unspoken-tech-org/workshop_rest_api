@@ -23,7 +23,12 @@ class CorsConfigurationTest {
 
         assertThat(properties.getAllowedOrigins()).isEmpty();
         assertThat(properties.getAllowedHeaders())
-                .containsExactly("Authorization", "Content-Type", "X-API-Key", "X-Request-Id");
+                .containsExactly(
+                        "Authorization",
+                        "Content-Type",
+                        "X-API-Key",
+                        "X-Request-Id",
+                        "Idempotency-Key");
         assertThat(properties.isAllowCredentials()).isFalse();
     }
 

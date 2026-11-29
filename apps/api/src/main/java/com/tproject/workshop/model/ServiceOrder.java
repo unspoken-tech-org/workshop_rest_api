@@ -171,7 +171,36 @@ public class ServiceOrder {
             boolean urgency,
             Technician technician,
             Instant now) {
+        return open(
+                device,
+                origin,
+                revision,
+                problem,
+                observation,
+                budgetFee,
+                urgency,
+                technician,
+                DEFAULT_WARRANTY_DAYS,
+                now);
+    }
+
+    /** Same as above with the contracted warranty ({@code null} or {@code 0} for none). */
+    public static ServiceOrder open(
+            CustomerDevice device,
+            ServiceOrder origin,
+            boolean revision,
+            String problem,
+            String observation,
+            BigDecimal budgetFee,
+            boolean urgency,
+            Technician technician,
+            Integer warrantyDays,
+            Instant now) {
+        if (warrantyDays != null && warrantyDays < 0) {
+            throw new BadRequestException("A garantia não pode ser negativa");
+        }
         ServiceOrder order = new ServiceOrder();
+        order.warrantyDays = warrantyDays;
         order.assignCustomerDevice(device);
         order.originOrder = origin;
         order.problem = problem;
@@ -188,6 +217,7 @@ public class ServiceOrder {
         if (revision) {
             order.revision = true;
             order.addHistory(DeviceHistoryFieldEnum.REVISION, "", "true");
+            order.clearChargeableValues();
         }
         return order;
     }
@@ -245,7 +275,12 @@ public class ServiceOrder {
             closedAt = Timestamp.from(now);
         }
         if (!newStatus.allowsWarranty()) {
+            if (warrantyDays != null) {
+                addHistory(DeviceHistoryFieldEnum.WARRANTY_DAYS, String.valueOf(warrantyDays), "");
+            }
             warrantyDays = null;
+        } else if (previous == DeviceStatusEnum.NAO_APROVADO && !newStatus.isClosed()) {
+            restoreWarrantyDays();
         }
         return true;
     }
@@ -279,7 +314,115 @@ public class ServiceOrder {
                 String.valueOf(revision),
                 String.valueOf(newRevision));
         revision = newRevision;
+        if (newRevision) {
+            clearChargeableValues();
+        }
         return true;
+    }
+
+    /** Links the origin order of a revision (decision 7); kept when the revision is unmarked. */
+    public void linkOrigin(ServiceOrder origin) {
+        if (origin == null || origin.equals(originOrder)) {
+            return;
+        }
+        ensureOpen();
+        if (origin.getId() == id) {
+            throw new BadRequestException("A OS de origem deve ser diferente da própria OS");
+        }
+        if (customerDevice == null
+                || origin.getCustomerDevice() == null
+                || origin.getCustomerDevice().getId() != customerDevice.getId()) {
+            throw new BadRequestException(
+                    "A OS de origem %d pertence a outro aparelho", origin.getId());
+        }
+        if (origin.getDeviceStatus() != DeviceStatusEnum.ENTREGUE) {
+            throw new BadRequestException("A OS de origem %d não está entregue", origin.getId());
+        }
+        addHistory(
+                DeviceHistoryFieldEnum.ORIGIN_ORDER,
+                originOrder == null ? "" : String.valueOf(originOrder.getId()),
+                String.valueOf(origin.getId()));
+        originOrder = origin;
+    }
+
+    /** Records why a revision was accepted outside the warranty (decision 13). */
+    public void noteWarranty(String note) {
+        addHistory(DeviceHistoryFieldEnum.WARRANTY_NOTE, "", note);
+    }
+
+    /**
+     * Manual correction of the departure date of a closed order (decision 6). Range checks that
+     * need other orders are done by the caller.
+     */
+    public void correctDepartureDate(LocalDateTime newDepartureDate, LocalDateTime now) {
+        if (!isClosed()) {
+            throw ServiceOrderConflictException.departureDateNotAllowedOpen(id);
+        }
+        if (newDepartureDate == null) {
+            throw new BadRequestException("A data de saída é obrigatória");
+        }
+        if (newDepartureDate.toLocalDate().isAfter(now.toLocalDate())) {
+            throw new BadRequestException("A data de saída não pode ser futura");
+        }
+        if (entryDate != null && newDepartureDate.isBefore(entryDate.toLocalDateTime())) {
+            throw new BadRequestException(
+                    "A data de saída deve ser posterior ou igual à data de entrada (%s)",
+                    entryDate.toLocalDateTime().format(DATE_FORMAT));
+        }
+        Timestamp requested = Timestamp.valueOf(newDepartureDate);
+        if (requested.equals(departureDate)) {
+            return;
+        }
+        addHistory(
+                DeviceHistoryFieldEnum.DEPARTURE_DATE,
+                departureDate == null ? "" : departureDate.toLocalDateTime().toString(),
+                newDepartureDate.toString());
+        departureDate = requested;
+    }
+
+    /** Sets the entry date of an open order (decision 6). Cross-order checks are the caller's. */
+    public void changeEntryDate(LocalDateTime newEntryDate, LocalDateTime now) {
+        if (newEntryDate == null) {
+            return;
+        }
+        Timestamp requested = Timestamp.valueOf(newEntryDate);
+        if (requested.equals(entryDate)) {
+            return;
+        }
+        ensureOpen();
+        if (newEntryDate.toLocalDate().isAfter(now.toLocalDate())) {
+            throw new BadRequestException("A data de entrada não pode ser futura");
+        }
+        if (departureDate != null && newEntryDate.isAfter(departureDate.toLocalDateTime())) {
+            throw new BadRequestException(
+                    "A data de entrada deve ser anterior ou igual à data de saída");
+        }
+        entryDate = requested;
+    }
+
+    private void clearChargeableValues() {
+        if (budgetFee != null && budgetFee.signum() != 0) {
+            addHistory(DeviceHistoryFieldEnum.BUDGET_FEE, budgetFee.toPlainString(), "0");
+        }
+        if (serviceValue != null && serviceValue.signum() != 0) {
+            addHistory(DeviceHistoryFieldEnum.SERVICE_VALUE, serviceValue.toPlainString(), "0");
+        }
+        budgetFee = BigDecimal.ZERO;
+        serviceValue = serviceValue == null ? null : BigDecimal.ZERO;
+    }
+
+    /** Warranty before the last automatic clearing (decision 2), default 90 without history. */
+    private void restoreWarrantyDays() {
+        warrantyDays =
+                deviceHistory.stream()
+                        .filter(h ->
+                                DeviceHistoryFieldEnum.WARRANTY_DAYS
+                                        .getField()
+                                        .equals(h.getFieldName()))
+                        .filter(h -> h.getNewValue().isBlank() && !h.getOldValue().isBlank())
+                        .max(HISTORY_ORDER)
+                        .map(h -> Integer.valueOf(h.getOldValue()))
+                        .orElse(DEFAULT_WARRANTY_DAYS);
     }
 
     /**
@@ -305,6 +448,13 @@ public class ServiceOrder {
             return;
         }
         ensureOpen();
+        if (revision
+                && ((effectiveFee.signum() > 0 && !sameAmount(budgetFee, effectiveFee))
+                        || (newServiceValue != null
+                                && newServiceValue.signum() > 0
+                                && !sameAmount(serviceValue, newServiceValue)))) {
+            throw ServiceOrderConflictException.revisionNotChargeable(id);
+        }
         problem = newProblem;
         observation = newObservation;
         budget = newBudget;
@@ -395,7 +545,7 @@ public class ServiceOrder {
         departureDate = null;
         closedAt = null;
         if (warrantyDays == null && previous.allowsWarranty()) {
-            warrantyDays = DEFAULT_WARRANTY_DAYS;
+            restoreWarrantyDays();
         }
     }
 
@@ -404,13 +554,7 @@ public class ServiceOrder {
         return deviceHistory.stream()
                 .filter(h -> DeviceHistoryFieldEnum.STATUS.getField().equals(h.getFieldName()))
                 .filter(h -> current.equals(h.getNewValue()))
-                .max(
-                        Comparator.comparing(
-                                        ServiceOrderHistory::getHistoryDate,
-                                        Comparator.nullsLast(Comparator.naturalOrder()))
-                                .thenComparing(
-                                        ServiceOrderHistory::getId,
-                                        Comparator.nullsLast(Comparator.naturalOrder())))
+                .max(HISTORY_ORDER)
                 .map(ServiceOrderHistory::getOldValue)
                 .filter(old -> !old.isBlank())
                 .map(DeviceStatusEnum::valueOf)
@@ -438,6 +582,14 @@ public class ServiceOrder {
         }
         return a.compareTo(b) == 0;
     }
+
+    private static final Comparator<ServiceOrderHistory> HISTORY_ORDER =
+            Comparator.comparing(
+                            ServiceOrderHistory::getHistoryDate,
+                            Comparator.nullsLast(Comparator.naturalOrder()))
+                    .thenComparing(
+                            ServiceOrderHistory::getId,
+                            Comparator.nullsLast(Comparator.naturalOrder()));
 
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 

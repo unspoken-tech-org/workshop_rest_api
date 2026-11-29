@@ -8,6 +8,7 @@ import com.tproject.workshop.events.observability.ObservabilityEventRecorder;
 import com.tproject.workshop.events.observability.ValueBand;
 import com.tproject.workshop.exception.BadRequestException;
 import com.tproject.workshop.exception.NotFoundException;
+import com.tproject.workshop.exception.ServiceOrderConflictException;
 import com.tproject.workshop.model.Payment;
 import com.tproject.workshop.model.ServiceOrder;
 import com.tproject.workshop.repository.DeviceRepository;
@@ -39,6 +40,10 @@ public class PaymentService {
                         .findById(inputPayment.deviceId())
                         .orElseThrow(
                                 () -> NotFoundException.of("Aparelho", inputPayment.deviceId()));
+
+        if (device.isRevision()) {
+            throw ServiceOrderConflictException.revisionNotChargeable(device.getId());
+        }
 
         if (!device.getDeviceStatus().allowsPayment(inputPayment.category())) {
             throw new BadRequestException(

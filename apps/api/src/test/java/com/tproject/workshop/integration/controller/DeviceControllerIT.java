@@ -710,6 +710,13 @@ public class DeviceControllerIT extends AbstractIntegrationTest {
         if (isClosedOrderConflict(response)) {
             return;
         }
+        if (Boolean.TRUE.equals(params.get("revision"))) {
+            // Decision 13: a revision is not chargeable, so the facade clears both amounts.
+            Assertions.assertThat(response.jsonPath().getBoolean("revision")).isTrue();
+            Assertions.assertThat(response.jsonPath().getDouble("budgetFee")).isZero();
+            Assertions.assertThat(response.jsonPath().getDouble("serviceValue")).isZero();
+            return;
+        }
         super.validateResponseIgnoreAttributes(
                 index, response, List.of("lastUpdate", "departureDate"));
     }
