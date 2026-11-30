@@ -45,21 +45,16 @@ public interface ServiceOrderController {
     @ResponseStatus(HttpStatus.CREATED)
     ServiceOrderResponse open(@RequestBody @Valid ServiceOrderCreateRequest request);
 
-    @Operation(summary = "List service orders", description = "Paginated and filtered list.")
+    @Operation(
+            summary = "List service orders",
+            description =
+                    "Paginated and filtered list. With q (decision 10), AP-XXXX finds the device,"
+                            + " OS-XXXX or XXXX the order, other text is fuzzy over customer, type,"
+                            + " brand, model, label and serial number.")
     @ApiGlobalResponses
     @ApiResponse(responseCode = "200", description = "Service orders listed")
     @GetMapping
     PageResponse<ServiceOrderSummaryResponse> list(@ParameterObject ServiceOrderQuery query);
-
-    @Operation(
-            summary = "Search service orders",
-            description =
-                    "AP-XXXX finds the device, OS-XXXX or XXXX the order, other text is fuzzy over"
-                            + " customer, type, brand, model, label and serial number.")
-    @ApiGlobalResponses
-    @ApiResponse(responseCode = "200", description = "Service orders found")
-    @GetMapping("/search")
-    PageResponse<ServiceOrderSummaryResponse> search(@ParameterObject ServiceOrderQuery query);
 
     @Operation(summary = "Service order statistics", description = "Operational dashboard counts.")
     @ApiGlobalResponses

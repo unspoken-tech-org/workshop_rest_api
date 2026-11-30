@@ -36,11 +36,6 @@ public class ServiceOrderControllerImpl implements ServiceOrderController {
     }
 
     @Override
-    public PageResponse<ServiceOrderSummaryResponse> search(ServiceOrderQuery query) {
-        return PageResponse.from(service.search(query));
-    }
-
-    @Override
     public DeviceStatisticsOutputDtoRecord statistics() {
         return service.statistics();
     }

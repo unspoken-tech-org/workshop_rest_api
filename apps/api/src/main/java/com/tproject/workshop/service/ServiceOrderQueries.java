@@ -45,17 +45,12 @@ public class ServiceOrderQueries {
                 .orElseThrow(() -> NotFoundException.of("OS", orderId));
     }
 
-    /** Filtered list; {@code q} is ignored (use {@link #searchOrders}). */
-    public Page<ServiceOrderSummaryResponse> listOrders(ServiceOrderQuery query) {
-        String[] sort = sort(query.sort());
-        return serviceOrderRepositoryJdbc.list(query, null, null, null, sort[0], sort[1]);
-    }
-
     /**
-     * Search of decision 10: {@code AP-1423} finds the device, {@code OS-1423} or {@code 1423} the
-     * order, anything else is fuzzy over customer, type, brand, model, label and serial number.
+     * Filtered list. {@code q} follows decision 10: {@code AP-1423} finds the device, {@code
+     * OS-1423} or {@code 1423} the order, anything else is fuzzy over customer, type, brand, model,
+     * label and serial number; without {@code q} the filters alone apply.
      */
-    public Page<ServiceOrderSummaryResponse> searchOrders(ServiceOrderQuery query) {
+    public Page<ServiceOrderSummaryResponse> listOrders(ServiceOrderQuery query) {
         String[] sort = sort(query.sort());
         String q = query.q();
         if (q == null) {

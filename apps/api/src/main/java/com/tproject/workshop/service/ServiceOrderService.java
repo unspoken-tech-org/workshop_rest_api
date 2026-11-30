@@ -36,10 +36,6 @@ public class ServiceOrderService {
         return queries.listOrders(query);
     }
 
-    public Page<ServiceOrderSummaryResponse> search(ServiceOrderQuery query) {
-        return queries.searchOrders(query);
-    }
-
     public ServiceOrderResponse patch(int orderId, ServiceOrderUpdateRequest request) {
         commands.patch(orderId, request);
         return find(orderId);

@@ -224,21 +224,21 @@ class ServiceOrderControllerIT extends AbstractIntegrationTest {
         }
 
         @Test
-        void shouldSearchByCodesAndLabel() {
+        void shouldFilterByCodesAndLabel() {
             JsonPath created = post(newDeviceBody(), HttpStatus.CREATED);
             int id = created.getInt("id");
             int device = created.getInt("customerDevice.id");
             order("NOVO");
 
-            assertThat(get(PATH + "/search?q=OS-" + id, HttpStatus.OK).getList("content.id"))
+            assertThat(get(PATH + "?q=OS-" + id, HttpStatus.OK).getList("content.id"))
                     .containsExactly(id);
-            assertThat(get(PATH + "/search?q=" + id, HttpStatus.OK).getList("content.id"))
+            assertThat(get(PATH + "?q=" + id, HttpStatus.OK).getList("content.id"))
                     .containsExactly(id);
             assertThat(
-                            get(PATH + "/search?q=ap-" + device, HttpStatus.OK)
+                            get(PATH + "?q=ap-" + device, HttpStatus.OK)
                                     .getList("content.customerDeviceId"))
                     .containsOnly(device);
-            assertThat(get(PATH + "/search?q=Etiqueta", HttpStatus.OK).getList("content.id"))
+            assertThat(get(PATH + "?q=Etiqueta", HttpStatus.OK).getList("content.id"))
                     .containsExactly(id);
         }
 
