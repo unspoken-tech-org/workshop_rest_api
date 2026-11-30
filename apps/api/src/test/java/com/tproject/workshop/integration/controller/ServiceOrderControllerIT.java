@@ -392,7 +392,7 @@ class ServiceOrderControllerIT extends AbstractIntegrationTest {
             assertThat(
                             postEmpty(PATH + "/" + id + "/undo-close", HttpStatus.CONFLICT)
                                     .getString("code"))
-                    .isEqualTo("service-order.undo-close.expired");
+                    .isEqualTo("service-order.undo-window-expired");
         }
 
         @Test
@@ -458,6 +458,9 @@ class ServiceOrderControllerIT extends AbstractIntegrationTest {
                                     .getString("code"))
                     .isEqualTo("service-order.has-payments");
 
+            // One open order per device (decision 3): the paid order is delivered before the
+            // revision reuses the physical device.
+            status(paid, "ENTREGUE", HttpStatus.OK);
             int revision = orderOnDevice(deviceOf(origin), "EM_ANDAMENTO");
             jdbcTemplate.update("UPDATE devices SET is_revision = true WHERE id = ?", revision);
             given().spec(auth())

@@ -110,6 +110,16 @@ CREATE TABLE service_order_accessories (
 -- 4. Indices ---------------------------------------------------------------------
 CREATE INDEX ix_devices_id_customer_device ON devices (id_customer_device);
 CREATE INDEX ix_devices_id_origin_order ON devices (id_origin_order) WHERE id_origin_order IS NOT NULL;
+
+-- Decision 3: one open order per physical device, enforced by the database and not only by the
+-- service. device_status is varchar(255) (V1, values restricted by the V16 CHECK), so the partial
+-- predicate compares literals. A device whose orders are all ENTREGUE/DESCARTADO stays out of the
+-- index and accepts the next order; the backfill above is 1:1 (customer_devices.id = devices.id),
+-- so every device enters this section with at most one order and the index is created cleanly.
+CREATE UNIQUE INDEX idx_devices_one_open_order_per_customer_device
+    ON devices (id_customer_device)
+    WHERE device_status NOT IN ('ENTREGUE', 'DESCARTADO');
+
 CREATE INDEX ix_customer_devices_id_customer ON customer_devices (id_customer);
 CREATE INDEX ix_customer_devices_id_brand_model_type ON customer_devices (id_brand_model_type);
 CREATE INDEX ix_customer_devices_label_trgm

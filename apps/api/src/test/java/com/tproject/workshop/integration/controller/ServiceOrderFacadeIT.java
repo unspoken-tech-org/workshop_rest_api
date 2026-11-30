@@ -17,8 +17,10 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpStatus;
 
 /**
- * Feature 24 phase 2 rules through the legacy {@code /v1/device/*} facade (section 4.3 of
- * PLANO_SEPARACAO_APARELHO_OS.md): revision linked to its origin order and revision kept on close.
+ * Rules of the legacy {@code /v1/device/*} facade (section 4.3 of PLANO_SEPARACAO_APARELHO_OS.md):
+ * the origin order must belong to the customer and be {@code ENTREGUE}, its physical device must
+ * not be discarded or have another open order, and the revision is linked to its origin and kept on
+ * close.
  */
 class ServiceOrderFacadeIT extends AbstractIntegrationTest {
 
@@ -77,6 +79,33 @@ class ServiceOrderFacadeIT extends AbstractIntegrationTest {
         JsonPath body = create(body(customerId, origin, false), HttpStatus.CONFLICT);
 
         assertThat(body.getString("code")).isEqualTo("customer-device.disposed");
+    }
+
+    @Test
+    @DisplayName("Create rejects an origin order that is not ENTREGUE with 400 (decision 7)")
+    void shouldRejectUndeliveredOrigin() {
+        // PRONTO is an open order of its own device, so this also proves the delivered check runs
+        // before the open-order check: the response is 400, not 409.
+        int origin = fixtures.device(customerId, brandModelTypeId, technicianId, "PRONTO");
+
+        JsonPath body = create(body(customerId, origin, true), HttpStatus.BAD_REQUEST);
+
+        assertThat(body.getString("code")).isEqualTo("requisicao.invalida");
+    }
+
+    @Test
+    @DisplayName("Create rejects an origin whose device already has an open order with 409")
+    void shouldRejectOriginOfDeviceWithOpenOrder() {
+        int origin = fixtures.device(customerId, brandModelTypeId, technicianId, "ENTREGUE");
+        int open = fixtures.device(customerId, brandModelTypeId, technicianId, "EM_ANDAMENTO");
+        jdbcTemplate.update(
+                "UPDATE devices SET id_customer_device = ? WHERE id = ?",
+                customerDeviceOf(origin),
+                open);
+
+        JsonPath body = create(body(customerId, origin, true), HttpStatus.CONFLICT);
+
+        assertThat(body.getString("code")).isEqualTo("customer-device.has-open-order");
     }
 
     @Test

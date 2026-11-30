@@ -194,6 +194,14 @@ class FlywayMigrationIT extends AbstractIntegrationTest {
                                 Integer.class))
                 .isEqualTo(6);
 
+        // Decision 3 is also enforced by the database: the partial unique index rejects a second
+        // open order for the same physical device and ignores the closed ones.
+        assertThat(indexDefinition("idx_devices_one_open_order_per_customer_device"))
+                .contains("CREATE UNIQUE INDEX", "(id_customer_device)", "WHERE");
+        assertThatThrownBy(() -> insertOrderOnCustomerDevice(8, 1, "NOVO"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        insertOrderOnCustomerDevice(9, 1, "ENTREGUE");
+
         // The previous API image inserts orders without id_customer_device: the trigger creates the
         // physical device after the backfilled ids (decision 10).
         jdbcTemplate.update(
@@ -321,6 +329,27 @@ class FlywayMigrationIT extends AbstractIntegrationTest {
                         + " 'idx_customers_cpf_unique'",
                 String.class,
                 TEST_SCHEMA);
+    }
+
+    private String indexDefinition(String indexName) {
+        return jdbcTemplate.queryForObject(
+                "SELECT indexdef FROM pg_indexes WHERE schemaname = ? AND indexname = ?",
+                String.class,
+                TEST_SCHEMA,
+                indexName);
+    }
+
+    private void insertOrderOnCustomerDevice(int id, int customerDeviceId, String status) {
+        jdbcTemplate.update(
+                "INSERT INTO "
+                        + TEST_SCHEMA
+                        + ".devices (id, id_customer, id_customer_device, id_brand_model_type,"
+                        + " device_status, entry_date, problem, has_urgency, is_revision, color_ids)"
+                        + " VALUES (?, 1, ?, 1, ?, CURRENT_TIMESTAMP, 'Ordem do indice', false,"
+                        + " false, '{1}')",
+                id,
+                customerDeviceId,
+                status);
     }
 
     private void insertLegacyDevice(
