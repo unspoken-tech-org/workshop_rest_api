@@ -374,10 +374,20 @@ public class ServiceOrderCommands {
                     "A OS de origem %d pertence a outro cliente", origin.getId());
         }
         // Any order of the device, not only the origin: an older ENTREGUE origin must not
-        // reopen a device that a later order discarded (decision 3).
+        // reopen a device that a later order discarded (decision 3). This specific conflict is
+        // checked before the general "not delivered" rule so a DESCARTADO origin keeps the
+        // customer-device.disposed code promised by section 4.3.
         if (deviceRepository.existsByCustomerDeviceIdAndDeviceStatus(
                 device.getId(), DeviceStatusEnum.DESCARTADO)) {
             throw ServiceOrderConflictException.disposed(device.getId());
+        }
+        // Decision 7: only a delivered order is a valid origin of a revision.
+        if (origin.getDeviceStatus() != DeviceStatusEnum.ENTREGUE) {
+            throw new BadRequestException("A OS de origem %d não está entregue", origin.getId());
+        }
+        // Decision 3: the physical device accepts one open order at a time.
+        if (deviceRepository.existsOpenOrder(device.getId())) {
+            throw ServiceOrderConflictException.hasOpenOrder(device.getId());
         }
         return device;
     }
