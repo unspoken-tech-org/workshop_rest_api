@@ -4,7 +4,11 @@ SELECT
     c.cpf,
     c.email,
     c.gender,
+    c.notes,
     c.created_at,
+    COALESCE(activity.devices_count, 0) AS devices_count,
+    COALESCE(activity.open_orders_count, 0) AS open_orders_count,
+    activity.last_visit_date,
     (SELECT p.number
      FROM customer_phones cp
      INNER JOIN phones p ON p.id = cp.id_phone
@@ -12,6 +16,22 @@ SELECT
      LIMIT 1) as main_phone
 FROM
     customers c
+LEFT JOIN (
+    SELECT
+        cd.id_customer,
+        COUNT(DISTINCT cd.id) AS devices_count,
+        COUNT(d.id) FILTER (WHERE d.closed_at IS NULL) AS open_orders_count,
+        MAX(
+            CASE
+                WHEN d.device_status = 'ENTREGUE'
+                    THEN COALESCE(d.departure_date, d.closed_at, d.entry_date)
+                ELSE d.entry_date
+            END
+        ) AS last_visit_date
+    FROM customer_devices cd
+    LEFT JOIN devices d ON d.id_customer_device = cd.id
+    GROUP BY cd.id_customer
+) activity ON activity.id_customer = c.id
 WHERE
     (:ID IS NULL OR c.id = :ID)
     AND (:CPF IS NULL OR (:CPF != '' AND c.cpf = :CPF))

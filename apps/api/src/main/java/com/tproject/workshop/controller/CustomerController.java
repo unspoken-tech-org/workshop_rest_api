@@ -30,7 +30,7 @@ public interface CustomerController {
     @Operation(
             summary = "Search customers",
             description =
-                    "Full-text fuzzy search across customer name and email. Supports pagination and auxiliary filters (id, cpf, phone).")
+                    "Full-text fuzzy search across customer name and email. Supports pagination and auxiliary filters (id, CPF/CNPJ, phone).")
     @ApiGlobalResponses
     @ApiResponse(responseCode = "200", description = "Search results retrieved successfully")
     @PostMapping("/search")
@@ -39,7 +39,7 @@ public interface CustomerController {
     @Operation(
             summary = "Find customer by id",
             description =
-                    "Returns a customer with full profile, phones, and devices to support service desk workflows.")
+                    "Returns a customer with full profile (including permanent notes), phones, and devices to support service desk workflows.")
     @ApiGlobalResponses
     @ApiResponse(responseCode = "200", description = "Customer retrieved successfully")
     @GetMapping("/{id}")
@@ -63,7 +63,7 @@ public interface CustomerController {
     @Operation(
             summary = "Create customer",
             description =
-                    "Registers a new customer with validated phones to enable device intake and future contact.")
+                    "Registers a new customer identified by CPF or CNPJ (numeric or alphanumeric) with validated phones to enable device intake and future contact.")
     @ApiGlobalResponses
     @ApiResponse(responseCode = "201", description = "Customer created successfully")
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -73,7 +73,7 @@ public interface CustomerController {
     @Operation(
             summary = "Update customer",
             description =
-                    "Updates customer core information and phone list to keep communication channels accurate.")
+                    "Updates customer core information, CPF/CNPJ, notes, and phone list to keep communication channels accurate.")
     @ApiGlobalResponses
     @ApiResponse(responseCode = "200", description = "Customer updated successfully")
     @PutMapping(path = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)

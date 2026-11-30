@@ -22,6 +22,7 @@ public class CustomerOutputDto {
     private String cpf;
     private String gender;
     private String email;
+    private String notes;
     private LocalDateTime createdAt;
     private List<CellPhoneOutputDeviceDto> phones;
     private List<MinifiedDeviceTableOutputDto> customerDevices;

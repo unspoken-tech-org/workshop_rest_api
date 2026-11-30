@@ -19,7 +19,8 @@ public record DeviceSearchParam(
         @Schema(description = "Device ID filter", example = "1") Integer deviceId,
         @Schema(description = "Customer phone number filter", example = "11999887766")
                 String customerPhone,
-        @Schema(description = "Customer CPF filter", example = "52998224725") String customerCpf,
+        @Schema(description = "Customer CPF or CNPJ filter", example = "52998224725")
+                String customerCpf,
         @Schema(
                         description = "List of device status filters",
                         example = "[\"NOVO\",\"EM_ANDAMENTO\"]")

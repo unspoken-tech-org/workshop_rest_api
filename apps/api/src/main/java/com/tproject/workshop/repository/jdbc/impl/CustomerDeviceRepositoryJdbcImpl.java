@@ -96,6 +96,7 @@ public class CustomerDeviceRepositoryJdbcImpl implements CustomerDeviceRepositor
                                             rs.getString("name"),
                                             rs.getString("cpf"),
                                             rs.getString("primary_phone"),
+                                            rs.getString("notes"),
                                             CustomerLookupMatchEnum.DEVICE,
                                             rs.getInt("matched_customer_device_id"),
                                             null)));
@@ -119,6 +120,7 @@ public class CustomerDeviceRepositoryJdbcImpl implements CustomerDeviceRepositor
                                             rs.getString("name"),
                                             rs.getString("cpf"),
                                             rs.getString("primary_phone"),
+                                            rs.getString("notes"),
                                             CustomerLookupMatchEnum.ORDER,
                                             rs.getInt("matched_customer_device_id"),
                                             rs.getInt("matched_service_order_id"))));
@@ -177,6 +179,7 @@ public class CustomerDeviceRepositoryJdbcImpl implements CustomerDeviceRepositor
                         rs.getString("name"),
                         rs.getString("cpf"),
                         rs.getString("primary_phone"),
+                        rs.getString("notes"),
                         CustomerLookupMatchEnum.CUSTOMER,
                         null,
                         null);

@@ -17,6 +17,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -360,7 +361,7 @@ class CustomerControllerIT extends AbstractIntegrationTest {
                         HttpStatus.BAD_REQUEST);
 
         assertThat(body.getString("code")).isEqualTo("erro.validacao");
-        assertThat(body.getString("detail")).isEqualTo("Número de CPF inválido");
+        assertThat(body.getString("detail")).isEqualTo("Número de CPF ou CNPJ inválido");
     }
 
     @Test
@@ -407,7 +408,7 @@ class CustomerControllerIT extends AbstractIntegrationTest {
                         HttpStatus.CONFLICT);
 
         assertThat(body.getString("code")).isEqualTo("recurso.conflito");
-        assertThat(body.getString("detail")).isEqualTo("O CPF informado já está em uso");
+        assertThat(body.getString("detail")).isEqualTo("O CPF/CNPJ informado já está em uso");
         assertThat(countCustomers()).isEqualTo(4);
     }
 
@@ -578,7 +579,7 @@ class CustomerControllerIT extends AbstractIntegrationTest {
 
         JsonPath body = update(alfonsoId, request, HttpStatus.BAD_REQUEST);
 
-        assertThat(body.getString("detail")).isEqualTo("Número de CPF inválido");
+        assertThat(body.getString("detail")).isEqualTo("Número de CPF ou CNPJ inválido");
     }
 
     @Test
@@ -629,7 +630,284 @@ class CustomerControllerIT extends AbstractIntegrationTest {
         JsonPath body = update(alfonsoId, request, HttpStatus.CONFLICT);
 
         assertThat(body.getString("code")).isEqualTo("recurso.conflito");
-        assertThat(body.getString("detail")).isEqualTo("O CPF informado já está em uso");
+        assertThat(body.getString("detail")).isEqualTo("O CPF/CNPJ informado já está em uso");
+    }
+
+    // -------------------------------------------------------------- cpf/cnpj
+
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "12.ABC.345/01DE-35|12ABC34501DE35",
+                "12abc34501de35|12ABC34501DE35",
+                "11.222.333/0001-81|11222333000181",
+                "11222333000181|11222333000181"
+            })
+    @DisplayName("Normalizes a CNPJ to [0-9A-Z] and stores it without gender")
+    void shouldCreateCnpjCustomer_whenDocumentIsValid(String document, String normalized) {
+        JsonPath body =
+                create(
+                        customerBody(
+                                "Empresa Teste",
+                                document,
+                                "masculino",
+                                "empresa@example.com",
+                                phone("11999990001", "Comercial", true)),
+                        HttpStatus.CREATED);
+
+        int customerId = body.getInt("customerId");
+        assertThat(body.getString("cpf")).isEqualTo(normalized);
+        assertThat(body.getString("gender")).isEmpty();
+        assertThat(genderInDatabase(customerId)).isNull();
+    }
+
+    @Test
+    @DisplayName("Creates a CNPJ customer when gender is omitted")
+    void shouldCreateCnpjCustomer_whenGenderIsOmitted() {
+        JsonPath body =
+                create(
+                        customerBody(
+                                "Empresa Sem Sexo",
+                                "12.ABC.345/01DE-35",
+                                null,
+                                "semsexo@example.com",
+                                phone("11999990002", "Comercial", true)),
+                        HttpStatus.CREATED);
+
+        assertThat(body.getString("cpf")).isEqualTo("12ABC34501DE35");
+        assertThat(body.getString("gender")).isEmpty();
+    }
+
+    @ParameterizedTest(name = "gender \"{0}\"")
+    @NullAndEmptySource
+    @ValueSource(strings = {" "})
+    @DisplayName("Rejects a CPF without gender")
+    void shouldReturn400_whenCpfHasNoGender(String gender) {
+        JsonPath body =
+                create(
+                        customerBody(
+                                "Cliente Sem Sexo",
+                                "753.865.440-20",
+                                gender,
+                                "cpf_sem_sexo@example.com",
+                                phone("11999990003", "Celular", true)),
+                        HttpStatus.BAD_REQUEST);
+
+        assertThat(body.getString("code")).isEqualTo("requisicao.invalida");
+        assertThat(body.getString("detail"))
+                .isEqualTo("O sexo é obrigatório para clientes com CPF");
+        assertThat(countCustomers()).isEqualTo(4);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(
+            strings = {
+                "52998224724", // CPF with wrong check digit
+                "11222333000182", // numeric CNPJ with wrong check digit
+                "12ABC34501DE36", // alphanumeric CNPJ with wrong check digit
+                "12ABC34501DE3A", // letter in a check digit
+                "11111111111", // CPF with every digit equal
+                "00000000000000", // CNPJ with every character equal
+                "AAAAAAAAAAAAAA", // CNPJ with every letter equal
+                "123", // too short
+                "123456789012345" // too long
+            })
+    @DisplayName("Rejects an invalid CPF/CNPJ")
+    void shouldReturn400_whenDocumentIsInvalid(String document) {
+        JsonPath body =
+                create(
+                        customerBody(
+                                "Cliente Documento Inválido",
+                                document,
+                                "masculino",
+                                "invalido@example.com",
+                                phone("11999990004", "Celular", true)),
+                        HttpStatus.BAD_REQUEST);
+
+        assertThat(body.getString("code")).isEqualTo("erro.validacao");
+        assertThat(body.getString("detail")).isEqualTo("Número de CPF ou CNPJ inválido");
+        assertThat(countCustomers()).isEqualTo(4);
+    }
+
+    @Test
+    @DisplayName("Rejects a CNPJ already in use, comparing the normalized value")
+    void shouldReturn409_whenCnpjAlreadyExists() {
+        create(
+                customerBody(
+                        "Empresa Um",
+                        "12.ABC.345/01DE-35",
+                        null,
+                        "empresa_um@example.com",
+                        phone("11999990005", "Comercial", true)),
+                HttpStatus.CREATED);
+
+        JsonPath body =
+                create(
+                        customerBody(
+                                "Empresa Dois",
+                                "12abc34501de35",
+                                null,
+                                "empresa_dois@example.com",
+                                phone("11999990006", "Comercial", true)),
+                        HttpStatus.CONFLICT);
+
+        assertThat(body.getString("code")).isEqualTo("recurso.conflito");
+        assertThat(body.getString("detail")).isEqualTo("O CPF/CNPJ informado já está em uso");
+        assertThat(countCustomers()).isEqualTo(5);
+    }
+
+    @Test
+    @DisplayName("Finds a CNPJ customer by the search and detail endpoints")
+    void shouldFindCnpjCustomer_whenSearching() {
+        int cnpjCustomerId =
+                create(
+                                customerBody(
+                                        "Empresa Buscável",
+                                        "12.ABC.345/01DE-35",
+                                        null,
+                                        "buscavel@example.com",
+                                        phone("11999990007", "Comercial", true)),
+                                HttpStatus.CREATED)
+                        .getInt("customerId");
+
+        JsonPath formattedSearch = search(Map.of("cpf", "12.ABC.345/01DE-35"), HttpStatus.OK);
+        JsonPath lowercaseSearch = search(Map.of("cpf", "12abc34501de35"), HttpStatus.OK);
+        JsonPath detail =
+                given().spec(getAuthenticatedSpec())
+                        .get(BASE_PATH + "/" + cnpjCustomerId)
+                        .then()
+                        .statusCode(HttpStatus.OK.value())
+                        .extract()
+                        .jsonPath();
+
+        assertThat(formattedSearch.getList("content.id", Integer.class))
+                .containsExactly(cnpjCustomerId);
+        assertThat(lowercaseSearch.getList("content.id", Integer.class))
+                .containsExactly(cnpjCustomerId);
+        assertThat(formattedSearch.getString("content[0].gender")).isEmpty();
+        assertThat(detail.getString("cpf")).isEqualTo("12ABC34501DE35");
+        assertThat(detail.getString("gender")).isEmpty();
+    }
+
+    // ------------------------------------------------------------------ notes
+
+    @Test
+    @DisplayName("Stores and returns customer notes on create, detail, search and lookup")
+    void shouldStoreNotes_whenCustomerIsCreated() {
+        String notes = "Prefere contato por WhatsApp; só retira à tarde";
+        JsonPath created =
+                create(
+                        withNotes(
+                                customerBody(
+                                        "Cliente Observado",
+                                        "753.865.440-20",
+                                        "masculino",
+                                        "observado@example.com",
+                                        phone("11999990008", "Celular", true)),
+                                notes),
+                        HttpStatus.CREATED);
+
+        int customerId = created.getInt("customerId");
+        JsonPath detail =
+                given().spec(getAuthenticatedSpec())
+                        .get(BASE_PATH + "/" + customerId)
+                        .then()
+                        .statusCode(HttpStatus.OK.value())
+                        .extract()
+                        .jsonPath();
+        JsonPath search = search(Map.of("id", customerId), HttpStatus.OK);
+        JsonPath lookup = lookup("Cliente Observado");
+        JsonPath jpaDetail =
+                given().spec(getAuthenticatedSpec())
+                        .get(BASE_PATH + "/" + customerId + "/jpa")
+                        .then()
+                        .statusCode(HttpStatus.OK.value())
+                        .extract()
+                        .jsonPath();
+
+        assertThat(created.getString("notes")).isEqualTo(notes);
+        assertThat(detail.getString("notes")).isEqualTo(notes);
+        assertThat(jpaDetail.getString("notes")).isEqualTo(notes);
+        assertThat(jpaDetail.getString("gender")).isEqualTo("masculino");
+        assertThat(search.getString("content[0].notes")).isEqualTo(notes);
+        assertThat(lookup.getString("content[0].notes")).isEqualTo(notes);
+        assertThat(lookup.getString("content[0].matchedBy")).isEqualTo("CUSTOMER");
+    }
+
+    @Test
+    @DisplayName("Updates and clears customer notes")
+    void shouldUpdateNotes_whenCustomerIsUpdated() {
+        String notes = "Cobrar antes de entregar";
+        create(
+                withNotes(
+                        customerBody(
+                                "Cliente Observado",
+                                "753.865.440-20",
+                                "masculino",
+                                "observado@example.com",
+                                phone("11999990009", "Celular", true)),
+                        notes),
+                HttpStatus.CREATED);
+
+        JsonPath updated =
+                update(
+                        alfonsoId,
+                        withNotes(
+                                alfonso(phone("4430356678", "Celular Principal", true)),
+                                "Só retira à tarde"),
+                        HttpStatus.OK);
+        JsonPath cleared =
+                update(
+                        alfonsoId,
+                        alfonso(phone("4430356678", "Celular Principal", true)),
+                        HttpStatus.OK);
+
+        assertThat(updated.getString("notes")).isEqualTo("Só retira à tarde");
+        assertThat(cleared.getString("notes")).isNull();
+    }
+
+    @Test
+    @DisplayName("Accepts exactly 500 characters of notes")
+    void shouldAccept500CharactersOfNotes() {
+        String notes = "x".repeat(500);
+
+        JsonPath body =
+                create(
+                        withNotes(
+                                customerBody(
+                                        "Cliente Observado",
+                                        "753.865.440-20",
+                                        "masculino",
+                                        "observado@example.com",
+                                        phone("11999990010", "Celular", true)),
+                                notes),
+                        HttpStatus.CREATED);
+
+        assertThat(body.getString("notes")).hasSize(500);
+    }
+
+    @Test
+    @DisplayName("Rejects notes longer than 500 characters")
+    void shouldReturn400_whenNotesExceed500Characters() {
+        String notes = "x".repeat(501);
+
+        JsonPath body =
+                create(
+                        withNotes(
+                                customerBody(
+                                        "Cliente Observado",
+                                        "753.865.440-20",
+                                        "masculino",
+                                        "observado@example.com",
+                                        phone("11999990011", "Celular", true)),
+                                notes),
+                        HttpStatus.BAD_REQUEST);
+
+        assertThat(body.getString("code")).isEqualTo("erro.validacao");
+        assertThat(body.getString("detail"))
+                .isEqualTo("A observação deve ter no máximo 500 caracteres");
+        assertThat(countCustomers()).isEqualTo(4);
     }
 
     // ----------------------------------------------------------------- helpers
@@ -642,6 +920,21 @@ class CustomerControllerIT extends AbstractIntegrationTest {
                 .statusCode(expected.value())
                 .extract()
                 .jsonPath();
+    }
+
+    private JsonPath lookup(String query) {
+        return given().spec(getAuthenticatedSpec())
+                .queryParam("q", query)
+                .get("/v1/customers/lookup")
+                .then()
+                .statusCode(HttpStatus.OK.value())
+                .extract()
+                .jsonPath();
+    }
+
+    private String genderInDatabase(int customerId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT gender FROM customers WHERE id = ?", String.class, customerId);
     }
 
     private JsonPath create(Map<String, Object> body, HttpStatus expected) {
@@ -701,5 +994,10 @@ class CustomerControllerIT extends AbstractIntegrationTest {
         }
         phone.put("isPrimary", primary);
         return phone;
+    }
+
+    private static Map<String, Object> withNotes(Map<String, Object> body, String notes) {
+        body.put("notes", notes);
+        return body;
     }
 }
