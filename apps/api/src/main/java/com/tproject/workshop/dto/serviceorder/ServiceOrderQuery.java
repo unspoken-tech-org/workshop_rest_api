@@ -4,7 +4,7 @@ import com.tproject.workshop.validation.PageBounds;
 import java.time.LocalDate;
 import java.util.List;
 
-/** Filters shared by the list and the search of service orders (parity with /v1/device/filter). */
+/** Filters of the service order list, including the q lookup (parity with /v1/device/filter). */
 public record ServiceOrderQuery(
         String q,
         List<String> status,
