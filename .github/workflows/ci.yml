@@ -80,7 +80,7 @@ jobs:
 
       - name: Upload JaCoCo Unit Test Report
         if: always()
-        uses: actions/upload-artifact@6b68470975f00706eebefb1dd4cc04ee70160b7a # v6
+        uses: actions/upload-artifact@d5c7beebb0eee5c0b1cdec43bf2bc827ad7edab2 # v6
         with:
           name: jacoco-unit-report
           path: |
@@ -146,7 +146,7 @@ jobs:
 
       - name: Upload JaCoCo Integration Test Report
         if: always()
-        uses: actions/upload-artifact@6b68470975f00706eebefb1dd4cc04ee70160b7a # v6
+        uses: actions/upload-artifact@d5c7beebb0eee5c0b1cdec43bf2bc827ad7edab2 # v6
         with:
           name: jacoco-integration-report
           path: |
@@ -195,7 +195,7 @@ jobs:
         if: >-
           always() && hashFiles('trivy-results.sarif') != '' &&
           (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: 'trivy-results.sarif'
           category: 'trivy-fs'
