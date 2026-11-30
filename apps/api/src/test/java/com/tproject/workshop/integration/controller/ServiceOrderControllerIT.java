@@ -1,0 +1,579 @@
+package com.tproject.workshop.integration.controller;
+
+import static io.restassured.RestAssured.given;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsStringIgnoringCase;
+
+import com.tproject.workshop.integration.support.AbstractIntegrationTest;
+import com.tproject.workshop.support.fixtures.IntegrationFixtures;
+import io.restassured.path.json.JsonPath;
+import io.restassured.specification.RequestSpecification;
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
+import org.springframework.http.HttpStatus;
+
+/** {@code /v1/service-orders} and {@code /v1/accessories} (section 4.2), without snapshots. */
+class ServiceOrderControllerIT extends AbstractIntegrationTest {
+
+    private static final String PATH = "/v1/service-orders";
+
+    @Autowired private ApplicationContext context;
+
+    private IntegrationFixtures fixtures;
+    private int customerId;
+    private int technicianId;
+    private int brandModelTypeId;
+
+    @BeforeEach
+    void seed() {
+        fixtures = new IntegrationFixtures(jdbcTemplate, context);
+        fixtures.adminApiKey();
+        customerId = fixtures.customer("Ordem Cliente");
+        technicianId = fixtures.technician("Ordem Tecnico", "T020");
+        brandModelTypeId = fixtures.anyBrandModelType();
+    }
+
+    @Nested
+    class Open {
+
+        @Test
+        void shouldOpenOrderWithNewDeviceAndDedupedAccessories() {
+            Map<String, Object> body = newDeviceBody();
+            body.put("accessories", List.of("Carregador", "carregador", "Cabo USB"));
+
+            JsonPath order = post(body, HttpStatus.CREATED);
+
+            int id = order.getInt("id");
+            assertThat(order.getString("code")).isEqualTo("OS-" + id);
+            assertThat(order.getString("status")).isEqualTo("NOVO");
+            assertThat(order.getInt("warrantyDays")).isEqualTo(90);
+            assertThat(order.getString("customerDevice.code"))
+                    .isEqualTo("AP-" + order.getInt("customerDevice.id"));
+            assertThat(order.getString("customerDevice.label")).isEqualTo("Etiqueta 7");
+            assertThat(order.getList("accessories.name")).hasSize(2);
+            assertThat(order.getList("warnings")).isEmpty();
+            assertThat(order.getInt("customer.id")).isEqualTo(customerId);
+        }
+
+        @Test
+        void shouldRejectBodyWithBothOrNoDevice() {
+            Map<String, Object> neither = newDeviceBody();
+            neither.remove("newDevice");
+            post(neither, HttpStatus.BAD_REQUEST);
+
+            Map<String, Object> both = newDeviceBody();
+            both.put("customerDeviceId", deviceOf(order("ENTREGUE")));
+            post(both, HttpStatus.BAD_REQUEST);
+        }
+
+        @Test
+        void shouldReopenDeviceAndRejectSecondOpenOrder() {
+            int delivered = order("ENTREGUE");
+            int device = deviceOf(delivered);
+
+            JsonPath reentry = post(reentryBody(device), HttpStatus.CREATED);
+            assertThat(reentry.getInt("customerDevice.id")).isEqualTo(device);
+            assertThat(reentry.getList("otherOrdersOfSameDevice.id")).containsExactly(delivered);
+
+            JsonPath conflict = post(reentryBody(device), HttpStatus.CONFLICT);
+            assertThat(conflict.getString("code")).isEqualTo("customer-device.has-open-order");
+        }
+
+        @Test
+        void shouldRejectDisposedDevice() {
+            int device = deviceOf(order("DESCARTADO"));
+
+            assertThat(post(reentryBody(device), HttpStatus.CONFLICT).getString("code"))
+                    .isEqualTo("customer-device.disposed");
+        }
+
+        @Test
+        void shouldRejectRevisionWithoutDeliveredOrder() {
+            Map<String, Object> body = newDeviceBody();
+            body.put("revision", true);
+
+            assertThat(post(body, HttpStatus.CONFLICT).getString("code"))
+                    .isEqualTo("service-order.no-previous-delivered-order");
+        }
+
+        @Test
+        void shouldAcceptRevisionWithExpiredWarrantyAndZeroCharges() {
+            int origin = delivered(LocalDate.of(2023, 5, 1), 90);
+            Map<String, Object> body = reentryBody(deviceOf(origin));
+            body.put("revision", true);
+            body.put("originOrderId", origin);
+            body.put("budgetFee", 80);
+
+            JsonPath order = post(body, HttpStatus.CREATED);
+
+            assertThat(order.getList("warnings")).containsExactly("warranty.expired");
+            assertThat(order.getString("originWarrantyUntil")).isEqualTo("2023-07-30");
+            assertThat(order.getBoolean("revision")).isTrue();
+            assertThat(order.getInt("originOrderId")).isEqualTo(origin);
+            assertThat(order.getDouble("budgetFee")).isZero();
+            assertThat(order.getList("history.field")).contains("warranty_note");
+        }
+
+        @Test
+        void shouldWarnWhenOriginHasNoWarranty() {
+            int origin = delivered(LocalDate.now().minusDays(3), 0);
+            Map<String, Object> body = reentryBody(deviceOf(origin));
+            body.put("revision", true);
+            body.put("originOrderId", origin);
+
+            assertThat(post(body, HttpStatus.CREATED).getList("warnings"))
+                    .containsExactly("warranty.none");
+        }
+
+        @Test
+        void shouldCreateOneOrderForRepeatedIdempotencyKey() {
+            String key = UUID.randomUUID().toString();
+            Map<String, Object> body = newDeviceBody();
+
+            int first =
+                    given().spec(auth())
+                            .header("Idempotency-Key", key)
+                            .body(body)
+                            .post(PATH)
+                            .then()
+                            .statusCode(HttpStatus.CREATED.value())
+                            .extract()
+                            .jsonPath()
+                            .getInt("id");
+            int second =
+                    given().spec(auth())
+                            .header("Idempotency-Key", key)
+                            .body(body)
+                            .post(PATH)
+                            .then()
+                            .statusCode(HttpStatus.CREATED.value())
+                            .extract()
+                            .jsonPath()
+                            .getInt("id");
+
+            assertThat(second).isEqualTo(first);
+            assertThat(
+                            jdbcTemplate.queryForObject(
+                                    "SELECT COUNT(*) FROM devices WHERE id_customer = ?",
+                                    Integer.class,
+                                    customerId))
+                    .isEqualTo(1);
+        }
+
+        @Test
+        void shouldAllowIdempotencyKeyInCorsPreflight() {
+            given().spec(SPEC)
+                    .header("Origin", "http://127.0.0.1:8081")
+                    .header("Access-Control-Request-Method", "POST")
+                    .header("Access-Control-Request-Headers", "Idempotency-Key, Content-Type")
+                    .when()
+                    .options(PATH)
+                    .then()
+                    .statusCode(HttpStatus.OK.value())
+                    .header(
+                            "Access-Control-Allow-Headers",
+                            containsStringIgnoringCase("Idempotency-Key"));
+        }
+    }
+
+    @Nested
+    class Read {
+
+        @Test
+        void shouldReturnDetailWithWarrantyAndDeviceHistory() {
+            int delivered = delivered(LocalDate.now().minusDays(10), 90);
+            int current = orderOnDevice(deviceOf(delivered), "EM_ANDAMENTO");
+
+            JsonPath detail = get(PATH + "/" + delivered, HttpStatus.OK);
+
+            assertThat(detail.getBoolean("inWarranty")).isTrue();
+            assertThat(detail.getString("warrantyUntil"))
+                    .isEqualTo(LocalDate.now().plusDays(80).toString());
+            assertThat(detail.getList("otherOrdersOfSameDevice.id")).containsExactly(current);
+            assertThat(detail.getBoolean("canUndoClose")).isFalse();
+        }
+
+        @Test
+        void shouldAnswer404ForUnknownOrder() {
+            get(PATH + "/999999", HttpStatus.NOT_FOUND);
+        }
+
+        @Test
+        void shouldListWithFiltersAndPagination() {
+            order("NOVO");
+            order("NOVO");
+            int other = fixtures.technician("Outro Tecnico", "T021");
+            int byOther = order("PRONTO");
+            jdbcTemplate.update(
+                    "UPDATE devices SET id_technician = ? WHERE id = ?", other, byOther);
+
+            JsonPath page = get(PATH + "?status=NOVO&size=1&page=0", HttpStatus.OK);
+            assertThat(page.getLong("totalElements")).isEqualTo(2);
+            assertThat(page.getList("content")).hasSize(1);
+
+            JsonPath byTechnician = get(PATH + "?technicianId=" + other, HttpStatus.OK);
+            assertThat(byTechnician.getList("content.id")).containsExactly(byOther);
+        }
+
+        @Test
+        void shouldFilterByCodesAndLabel() {
+            JsonPath created = post(newDeviceBody(), HttpStatus.CREATED);
+            int id = created.getInt("id");
+            int device = created.getInt("customerDevice.id");
+            order("NOVO");
+
+            assertThat(get(PATH + "?q=OS-" + id, HttpStatus.OK).getList("content.id"))
+                    .containsExactly(id);
+            assertThat(get(PATH + "?q=" + id, HttpStatus.OK).getList("content.id"))
+                    .containsExactly(id);
+            assertThat(
+                            get(PATH + "?q=ap-" + device, HttpStatus.OK)
+                                    .getList("content.customerDeviceId"))
+                    .containsOnly(device);
+            assertThat(get(PATH + "?q=Etiqueta", HttpStatus.OK).getList("content.id"))
+                    .containsExactly(id);
+        }
+
+        @Test
+        void shouldReturnStatistics() {
+            order("NOVO");
+
+            assertThat(get(PATH + "/statistics", HttpStatus.OK).getMap("")).isNotEmpty();
+        }
+
+        @Test
+        void shouldSuggestAccessoriesForType() {
+            Map<String, Object> body = newDeviceBody();
+            body.put("accessories", List.of("Fonte"));
+            post(body, HttpStatus.CREATED);
+
+            JsonPath result = get("/v1/accessories?q=fon", HttpStatus.OK);
+
+            assertThat(result.getList("results.name")).containsExactly("Fonte");
+            assertThat(result.getList("suggestions.name")).contains("Fonte");
+        }
+    }
+
+    @Nested
+    class Update {
+
+        @Test
+        void shouldPatchOpenOrder() {
+            int id = order("EM_ANDAMENTO");
+
+            JsonPath order =
+                    patch(
+                            PATH + "/" + id,
+                            Map.of(
+                                    "problem",
+                                    "Troca de motor",
+                                    "serviceValue",
+                                    300,
+                                    "warrantyDays",
+                                    30,
+                                    "accessories",
+                                    List.of("Tampa")),
+                            HttpStatus.OK);
+
+            assertThat(order.getString("problem")).isEqualTo("Troca de motor");
+            assertThat(order.getDouble("serviceValue")).isEqualTo(300.0);
+            assertThat(order.getInt("warrantyDays")).isEqualTo(30);
+            assertThat(order.getList("accessories.name")).containsExactly("Tampa");
+        }
+
+        @Test
+        void shouldRejectPatchOnClosedOrder() {
+            int id = order("ENTREGUE");
+
+            assertThat(
+                            patch(PATH + "/" + id, Map.of("problem", "x"), HttpStatus.CONFLICT)
+                                    .getString("code"))
+                    .isEqualTo("service-order.closed");
+        }
+
+        @Test
+        void shouldRejectDepartureDateOnOpenOrder() {
+            int id = order("NOVO");
+
+            assertThat(
+                            patch(
+                                            PATH + "/" + id,
+                                            Map.of("departureDate", "2024-01-01T10:00:00"),
+                                            HttpStatus.BAD_REQUEST)
+                                    .getString("code"))
+                    .isEqualTo("service-order.departure-date-not-allowed-open");
+        }
+
+        @Test
+        void shouldRejectChargeOnRevision() {
+            int id = order("NOVO");
+            jdbcTemplate.update(
+                    "UPDATE devices SET is_revision = true, budget_fee = 0, service_value = 0"
+                            + " WHERE id = ?",
+                    id);
+
+            assertThat(
+                            patch(PATH + "/" + id, Map.of("serviceValue", 10), HttpStatus.CONFLICT)
+                                    .getString("code"))
+                    .isEqualTo("service-order.revision-not-chargeable");
+        }
+
+        @Test
+        void shouldCorrectDepartureDateOnlyWhenClosed() {
+            int closed = delivered(LocalDate.of(2023, 5, 1), 90);
+            int open = order("NOVO");
+
+            JsonPath corrected =
+                    patch(
+                            PATH + "/" + closed + "/departure-date",
+                            Map.of("departureDate", "2023-05-03T09:00:00"),
+                            HttpStatus.OK);
+            assertThat(corrected.getString("departureDate")).startsWith("2023-05-03T09:00");
+
+            assertThat(
+                            patch(
+                                            PATH + "/" + open + "/departure-date",
+                                            Map.of("departureDate", "2023-05-03T09:00:00"),
+                                            HttpStatus.BAD_REQUEST)
+                                    .getString("code"))
+                    .isEqualTo("service-order.departure-date-not-allowed-open");
+        }
+    }
+
+    @Nested
+    class Lifecycle {
+
+        @Test
+        void shouldClearAndRestoreWarrantyAroundNaoAprovado() {
+            int id = order("EM_ANDAMENTO");
+            jdbcTemplate.update("UPDATE devices SET warranty_days = 60 WHERE id = ?", id);
+
+            assertThat(status(id, "NAO_APROVADO", HttpStatus.OK).<Object>get("warrantyDays"))
+                    .isNull();
+            assertThat(status(id, "APROVADO", HttpStatus.OK).getInt("warrantyDays")).isEqualTo(60);
+        }
+
+        @Test
+        void shouldRejectStatusChangeOnClosedOrder() {
+            int id = order("ENTREGUE");
+
+            assertThat(status(id, "NOVO", HttpStatus.CONFLICT).getString("code"))
+                    .isEqualTo("service-order.closed");
+        }
+
+        @Test
+        void shouldUndoCloseWithinWindow() {
+            int id = order("PRONTO");
+            JsonPath closed = status(id, "ENTREGUE", HttpStatus.OK);
+            assertThat(closed.getBoolean("canUndoClose")).isTrue();
+
+            JsonPath undone = postEmpty(PATH + "/" + id + "/undo-close", HttpStatus.OK);
+
+            assertThat(undone.getString("status")).isEqualTo("PRONTO");
+            assertThat(undone.getString("departureDate")).isNull();
+        }
+
+        @Test
+        void shouldRejectUndoCloseOutsideWindow() {
+            int id = order("PRONTO");
+            status(id, "ENTREGUE", HttpStatus.OK);
+            jdbcTemplate.update(
+                    "UPDATE devices SET closed_at = closed_at - INTERVAL '5 hours' WHERE id = ?",
+                    id);
+
+            assertThat(
+                            postEmpty(PATH + "/" + id + "/undo-close", HttpStatus.CONFLICT)
+                                    .getString("code"))
+                    .isEqualTo("service-order.undo-window-expired");
+        }
+
+        @Test
+        void shouldRejectUndoCloseWithSubsequentOrder() {
+            int id = order("PRONTO");
+            status(id, "ENTREGUE", HttpStatus.OK);
+            post(reentryBody(deviceOf(id)), HttpStatus.CREATED);
+
+            assertThat(
+                            postEmpty(PATH + "/" + id + "/undo-close", HttpStatus.CONFLICT)
+                                    .getString("code"))
+                    .isEqualTo("service-order.has-subsequent-order");
+        }
+
+        @Test
+        void shouldSetUrgencyIdempotentlyAndRejectOnClosed() {
+            int id = order("NOVO");
+
+            patch(PATH + "/" + id + "/urgency", Map.of("urgency", true), HttpStatus.OK);
+            assertThat(
+                            patch(
+                                            PATH + "/" + id + "/urgency",
+                                            Map.of("urgency", true),
+                                            HttpStatus.OK)
+                                    .getBoolean("urgency"))
+                    .isTrue();
+
+            int closed = order("ENTREGUE");
+            patch(PATH + "/" + closed + "/urgency", Map.of("urgency", true), HttpStatus.CONFLICT);
+        }
+
+        @Test
+        void shouldMarkRevisionWithOriginAndKeepOriginWhenUnmarked() {
+            int origin = delivered(LocalDate.now().minusDays(5), 90);
+            int id = orderOnDevice(deviceOf(origin), "NOVO");
+
+            JsonPath marked =
+                    patch(
+                            PATH + "/" + id + "/revision",
+                            Map.of("revision", true, "originOrderId", origin),
+                            HttpStatus.OK);
+            assertThat(marked.getBoolean("revision")).isTrue();
+            assertThat(marked.getList("warnings")).isEmpty();
+            assertThat(marked.getDouble("budgetFee")).isZero();
+
+            JsonPath unmarked =
+                    patch(PATH + "/" + id + "/revision", Map.of("revision", false), HttpStatus.OK);
+            assertThat(unmarked.getBoolean("revision")).isFalse();
+            assertThat(unmarked.getInt("originOrderId")).isEqualTo(origin);
+        }
+
+        @Test
+        void shouldRejectRevisionWithPaymentsAndPaymentOnRevision() {
+            int origin = delivered(LocalDate.now().minusDays(5), 90);
+            int paid = orderOnDevice(deviceOf(origin), "EM_ANDAMENTO");
+            fixtures.payment(paid, "pix", "10.00", "Caixa");
+
+            assertThat(
+                            patch(
+                                            PATH + "/" + paid + "/revision",
+                                            Map.of("revision", true),
+                                            HttpStatus.CONFLICT)
+                                    .getString("code"))
+                    .isEqualTo("service-order.has-payments");
+
+            // One open order per device (decision 3): the paid order is delivered before the
+            // revision reuses the physical device.
+            status(paid, "ENTREGUE", HttpStatus.OK);
+            int revision = orderOnDevice(deviceOf(origin), "EM_ANDAMENTO");
+            jdbcTemplate.update("UPDATE devices SET is_revision = true WHERE id = ?", revision);
+            given().spec(auth())
+                    .body(
+                            Map.of(
+                                    "deviceId", revision,
+                                    "paymentType", "pix",
+                                    "value", 10,
+                                    "category", "servicos",
+                                    "receivedBy", "Caixa"))
+                    .post("/v1/payment")
+                    .then()
+                    .statusCode(HttpStatus.CONFLICT.value());
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------
+
+    private RequestSpecification auth() {
+        return getAuthenticatedSpec();
+    }
+
+    private int order(String status) {
+        return fixtures.device(customerId, brandModelTypeId, technicianId, status);
+    }
+
+    /** Another order on the same physical device (closed orders get a departure date). */
+    private int orderOnDevice(int customerDeviceId, String status) {
+        int id = order(status);
+        jdbcTemplate.update(
+                "UPDATE devices SET id_customer_device = ?, entry_date = now() WHERE id = ?",
+                customerDeviceId,
+                id);
+        return id;
+    }
+
+    private int delivered(LocalDate departure, int warrantyDays) {
+        int id = order("ENTREGUE");
+        jdbcTemplate.update(
+                "UPDATE devices SET departure_date = ?::date + time '10:00', warranty_days = ?,"
+                        + " entry_date = ?::date - 5 WHERE id = ?",
+                departure.toString(),
+                warrantyDays,
+                departure.toString(),
+                id);
+        return id;
+    }
+
+    private int deviceOf(int orderId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT id_customer_device FROM devices WHERE id = ?", Integer.class, orderId);
+    }
+
+    private Map<String, Object> newDeviceBody() {
+        Map<String, Object> device = new HashMap<>();
+        device.put("customerId", customerId);
+        device.put(
+                "typeBrandModel", Map.of("type", "Ventilador", "brand", "Mondial", "model", "V40"));
+        device.put("colors", List.of("branco"));
+        device.put("label", "Etiqueta 7");
+        Map<String, Object> body = new HashMap<>();
+        body.put("newDevice", device);
+        body.put("problem", "Não liga");
+        body.put("technicianId", technicianId);
+        return body;
+    }
+
+    private Map<String, Object> reentryBody(int customerDeviceId) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("customerDeviceId", customerDeviceId);
+        body.put("problem", "Voltou");
+        return body;
+    }
+
+    private JsonPath post(Map<String, Object> body, HttpStatus expected) {
+        return given().spec(auth())
+                .body(body)
+                .post(PATH)
+                .then()
+                .statusCode(expected.value())
+                .extract()
+                .jsonPath();
+    }
+
+    private JsonPath postEmpty(String path, HttpStatus expected) {
+        return given().spec(auth())
+                .post(path)
+                .then()
+                .statusCode(expected.value())
+                .extract()
+                .jsonPath();
+    }
+
+    private JsonPath patch(String path, Map<String, Object> body, HttpStatus expected) {
+        return given().spec(auth())
+                .body(body)
+                .patch(path)
+                .then()
+                .statusCode(expected.value())
+                .extract()
+                .jsonPath();
+    }
+
+    private JsonPath get(String path, HttpStatus expected) {
+        return given().spec(auth())
+                .get(path)
+                .then()
+                .statusCode(expected.value())
+                .extract()
+                .jsonPath();
+    }
+
+    private JsonPath status(int id, String status, HttpStatus expected) {
+        return patch(PATH + "/" + id + "/status", Map.of("status", status), expected);
+    }
+}

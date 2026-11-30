@@ -49,4 +49,43 @@ public class ServiceOrderConflictException extends DomainException {
                         "O aparelho AP-%d já possui uma OS aberta. Continue o atendimento por ela.",
                         customerDeviceId));
     }
+
+    public static ServiceOrderConflictException noPreviousDeliveredOrder(int customerDeviceId) {
+        return new ServiceOrderConflictException(
+                ErrorCode.NO_PREVIOUS_DELIVERED_ORDER,
+                String.format(
+                        "O aparelho AP-%d não possui OS entregue anterior para abrir revisão.",
+                        customerDeviceId));
+    }
+
+    public static ServiceOrderConflictException revisionNotChargeable(int orderId) {
+        return new ServiceOrderConflictException(
+                ErrorCode.REVISION_NOT_CHARGEABLE,
+                String.format(
+                        "A OS %d é revisão e não recebe cobrança. Desmarque a revisão para cobrar.",
+                        orderId));
+    }
+
+    public static ServiceOrderConflictException hasPayments(int orderId) {
+        return new ServiceOrderConflictException(
+                ErrorCode.SERVICE_ORDER_HAS_PAYMENTS,
+                String.format(
+                        "A OS %d já possui pagamentos. Remova-os antes de marcar a revisão.",
+                        orderId));
+    }
+
+    public static ServiceOrderConflictException hasSubsequentOrder(int orderId) {
+        return new ServiceOrderConflictException(
+                ErrorCode.SERVICE_ORDER_HAS_SUBSEQUENT_ORDER,
+                String.format(
+                        "O aparelho da OS %d já tem outra OS aberta ou posterior; o encerramento não pode ser desfeito.",
+                        orderId));
+    }
+
+    public static ServiceOrderConflictException departureDateNotAllowedOpen(int orderId) {
+        return new ServiceOrderConflictException(
+                ErrorCode.DEPARTURE_DATE_NOT_ALLOWED_OPEN,
+                String.format(
+                        "A data de saída da OS %d só é registrada ao encerrar a OS.", orderId));
+    }
 }
