@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 @PreAuthorize("hasAnyRole('ADMIN', 'SERVICE')")
 @RequestMapping("/v1/customers")
 @Tag(
-        name = "Customer Devices",
+        name = "Customer Lookup",
         description = "Unified counter lookup and customer physical devices listing")
 public interface CustomerLookupController {
 
