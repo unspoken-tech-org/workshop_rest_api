@@ -39,7 +39,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class CustomerServiceTest {
 
-    private static final String CPF_IN_USE = "O CPF informado já está em uso";
+    private static final String CPF_IN_USE = "O CPF/CNPJ informado já está em uso";
 
     @Mock private CustomerRepository customerRepository;
     @Mock private PhoneRepository phoneRepository;
@@ -55,7 +55,7 @@ class CustomerServiceTest {
 
     private static InputCustomerDtoRecord input(String cpf, InputPhoneDto... phones) {
         return new InputCustomerDtoRecord(
-                "Maria", cpf, "feminino", "maria@example.com", List.of(phones));
+                "Maria", cpf, "feminino", "maria@example.com", List.of(phones), null);
     }
 
     @Test

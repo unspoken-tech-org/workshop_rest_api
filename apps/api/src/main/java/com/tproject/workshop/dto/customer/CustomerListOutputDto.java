@@ -10,6 +10,10 @@ public class CustomerListOutputDto {
     private String cpf;
     private String email;
     private String gender;
+    private String notes;
     private LocalDateTime createdAt;
     private String mainPhone;
+    private int devicesCount;
+    private int openOrdersCount;
+    private LocalDateTime lastVisitDate;
 }

@@ -7,7 +7,6 @@ import lombok.*;
 import org.hibernate.Hibernate;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
-import org.hibernate.validator.constraints.br.CPF;
 
 @Getter
 @Setter
@@ -29,15 +28,17 @@ public class Customer {
     @Column(name = "created_at", nullable = false)
     Timestamp createdAt;
 
-    @CPF
     @Column(name = "cpf", nullable = false)
     String cpf;
 
-    @Column(name = "gender", nullable = false)
+    @Column(name = "gender")
     String gender;
 
     @Column(name = "email")
     String email;
+
+    @Column(name = "notes")
+    String notes;
 
     @OneToMany(mappedBy = "customer", cascade = CascadeType.ALL, orphanRemoval = true)
     @ToString.Exclude

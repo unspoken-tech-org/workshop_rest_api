@@ -9,7 +9,9 @@ import com.tproject.workshop.repository.jdbc.CustomerRepositoryJdbc;
 import com.tproject.workshop.utils.UtilsSql;
 import com.tproject.workshop.utils.UtilsString;
 import com.tproject.workshop.utils.mapper.JsonResultSetMapper;
+import java.sql.Timestamp;
 import java.sql.Types;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -50,7 +52,8 @@ public class CustomerRepositoryJdbcImpl implements CustomerRepositoryJdbc {
         MapSqlParameterSource params =
                 new MapSqlParameterSource()
                         .addValue("ID", filters.id(), Types.INTEGER)
-                        .addValue("CPF", UtilsString.onlyDigits(filters.cpf()), Types.VARCHAR)
+                        .addValue(
+                                "CPF", UtilsString.normalizeDocument(filters.cpf()), Types.VARCHAR)
                         .addValue("PHONE", filters.phone(), Types.VARCHAR)
                         .addValue("SEARCH_NAME", filters.searchName(), Types.VARCHAR)
                         .addValue("SEARCH_EMAIL", filters.searchEmail(), Types.VARCHAR)
@@ -88,9 +91,13 @@ public class CustomerRepositoryJdbcImpl implements CustomerRepositoryJdbc {
             dto.setName(rs.getString("name"));
             dto.setCpf(rs.getString("cpf"));
             dto.setEmail(rs.getString("email"));
-            dto.setGender(rs.getString("gender"));
+            dto.setGender(UtilsString.emptyIfNull(rs.getString("gender")));
+            dto.setNotes(rs.getString("notes"));
             dto.setCreatedAt(rs.getTimestamp("created_at").toLocalDateTime());
             dto.setMainPhone(rs.getString("main_phone"));
+            dto.setDevicesCount(rs.getInt("devices_count"));
+            dto.setOpenOrdersCount(rs.getInt("open_orders_count"));
+            dto.setLastVisitDate(toLocalDateTime(rs.getTimestamp("last_visit_date")));
             return dto;
         };
     }
@@ -102,8 +109,9 @@ public class CustomerRepositoryJdbcImpl implements CustomerRepositoryJdbc {
             dto.setCustomerId(rs.getInt("id"));
             dto.setName(rs.getString("name"));
             dto.setCpf(rs.getString("cpf"));
-            dto.setGender(rs.getString("gender"));
+            dto.setGender(UtilsString.emptyIfNull(rs.getString("gender")));
             dto.setEmail(rs.getString("email"));
+            dto.setNotes(rs.getString("notes"));
             dto.setCreatedAt(rs.getTimestamp("created_at").toLocalDateTime());
 
             dto.setPhones(
@@ -116,5 +124,9 @@ public class CustomerRepositoryJdbcImpl implements CustomerRepositoryJdbc {
 
             return dto;
         };
+    }
+
+    private static LocalDateTime toLocalDateTime(Timestamp timestamp) {
+        return timestamp == null ? null : timestamp.toLocalDateTime();
     }
 }

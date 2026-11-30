@@ -7,6 +7,7 @@ public record CustomerLookupResponse(
         String name,
         String cpf,
         String primaryPhone,
+        String notes,
         CustomerLookupMatchEnum matchedBy,
         Integer matchedCustomerDeviceId,
         Integer matchedServiceOrderId) {}
