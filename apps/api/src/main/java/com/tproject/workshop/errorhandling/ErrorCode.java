@@ -18,7 +18,7 @@ public enum ErrorCode {
     SERVICE_ORDER_CLOSED("service-order.closed", HttpStatus.CONFLICT, "OS Encerrada"),
     SERVICE_ORDER_NOT_CLOSED("service-order.not-closed", HttpStatus.CONFLICT, "OS Não Encerrada"),
     UNDO_CLOSE_EXPIRED(
-            "service-order.undo-close.expired",
+            "service-order.undo-window-expired",
             HttpStatus.CONFLICT,
             "Prazo para Desfazer Encerrado"),
     CUSTOMER_DEVICE_HAS_OPEN_ORDER(

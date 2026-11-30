@@ -392,7 +392,7 @@ class ServiceOrderControllerIT extends AbstractIntegrationTest {
             assertThat(
                             postEmpty(PATH + "/" + id + "/undo-close", HttpStatus.CONFLICT)
                                     .getString("code"))
-                    .isEqualTo("service-order.undo-close.expired");
+                    .isEqualTo("service-order.undo-window-expired");
         }
 
         @Test
