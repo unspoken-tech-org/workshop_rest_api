@@ -192,7 +192,8 @@ class RaceConditionIT extends AbstractIntegrationTest {
                                     "cliente" + idx + "@example.com",
                                     List.of(
                                             new InputPhoneDto(
-                                                    null, "Alias " + idx, sharedNumber, true)));
+                                                    null, "Alias " + idx, sharedNumber, true)),
+                                    null);
                     return customerService.saveCustomer(dto);
                 });
             }
@@ -238,7 +239,8 @@ class RaceConditionIT extends AbstractIntegrationTest {
                                     "dup" + idx + "@example.com",
                                     List.of(
                                             new InputPhoneDto(
-                                                    null, "Principal", "1197777000" + idx, true)));
+                                                    null, "Principal", "1197777000" + idx, true)),
+                                    null);
                     customerService.saveCustomer(dto);
                     successes.incrementAndGet();
                     return null;
