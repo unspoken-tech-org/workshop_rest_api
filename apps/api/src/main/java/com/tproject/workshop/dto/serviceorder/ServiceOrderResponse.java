@@ -95,7 +95,7 @@ public record ServiceOrderResponse(
             String label,
             String physicalNotes) {}
 
-    public record Customer(int id, String name, String cpf, List<Phone> phones) {}
+    public record Customer(int id, String name, String cpf, String notes, List<Phone> phones) {}
 
     public record Phone(int id, String number, boolean main, String name) {}
 

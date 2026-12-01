@@ -203,6 +203,31 @@ class ServiceOrderControllerIT extends AbstractIntegrationTest {
         }
 
         @Test
+        void shouldReturnCustomerNotesInDetail() {
+            jdbcTemplate.update(
+                    "UPDATE customers SET notes = ? WHERE id = ?",
+                    "Cliente prefere contato por WhatsApp",
+                    customerId);
+            int id = order("NOVO");
+
+            JsonPath detail = get(PATH + "/" + id, HttpStatus.OK);
+
+            assertThat(detail.getString("customer.notes"))
+                    .isEqualTo("Cliente prefere contato por WhatsApp");
+        }
+
+        @Test
+        void shouldReturnNullCustomerNotesWhenCustomerHasNone() {
+            int id = order("NOVO");
+
+            JsonPath detail = get(PATH + "/" + id, HttpStatus.OK);
+
+            // JacksonConfig omits nulls API-wide (NON_NULL), so absent is the null contract.
+            assertThat(detail.getString("customer.name")).isEqualTo("Ordem Cliente");
+            assertThat(detail.getString("customer.notes")).isNull();
+        }
+
+        @Test
         void shouldAnswer404ForUnknownOrder() {
             get(PATH + "/999999", HttpStatus.NOT_FOUND);
         }
