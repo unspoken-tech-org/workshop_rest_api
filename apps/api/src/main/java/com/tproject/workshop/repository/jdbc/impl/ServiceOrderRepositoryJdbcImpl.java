@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tproject.workshop.dto.serviceorder.AccessoriesResponse;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderQuery;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderResponse;
+import com.tproject.workshop.dto.serviceorder.ServiceOrderSearchQuery;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderSummaryResponse;
 import com.tproject.workshop.enums.DeviceStatusEnum;
 import com.tproject.workshop.repository.jdbc.ServiceOrderRepositoryJdbc;
@@ -60,9 +61,7 @@ public class ServiceOrderRepositoryJdbcImpl implements ServiceOrderRepositoryJdb
     @Override
     public Page<ServiceOrderSummaryResponse> list(
             ServiceOrderQuery query,
-            Integer orderId,
-            Integer customerDeviceId,
-            String searchQuery,
+            ServiceOrderSearchQuery search,
             String orderByField,
             String orderByDirection) {
         MapSqlParameterSource params =
@@ -78,9 +77,12 @@ public class ServiceOrderRepositoryJdbcImpl implements ServiceOrderRepositoryJdb
                                 toSqlDate(query.initialEntryDate()),
                                 Types.DATE)
                         .addValue("FINAL_ENTRY_DATE", toSqlDate(query.finalEntryDate()), Types.DATE)
-                        .addValue("ORDER_ID", orderId, Types.INTEGER)
-                        .addValue("CUSTOMER_DEVICE_ID", customerDeviceId, Types.INTEGER)
-                        .addValue("SEARCH_QUERY", searchQuery, Types.VARCHAR)
+                        .addValue("ORDER_ID", search.orderId(), Types.INTEGER)
+                        .addValue("CUSTOMER_DEVICE_ID", search.customerDeviceId(), Types.INTEGER)
+                        .addValue("PHONE_SUFFIX", search.phoneSuffix(), Types.VARCHAR)
+                        .addValue("PHONE_FULL", search.phoneFull(), Types.VARCHAR)
+                        .addValue("DOCUMENT", search.document(), Types.VARCHAR)
+                        .addValue("TEXT_QUERY", search.text(), Types.VARCHAR)
                         .addValue("ORDER_BY_FIELD", orderByField, Types.VARCHAR)
                         .addValue("ORDER_BY_DIRECTION", orderByDirection, Types.VARCHAR)
                         .addValue("PAGE_SIZE", query.size())

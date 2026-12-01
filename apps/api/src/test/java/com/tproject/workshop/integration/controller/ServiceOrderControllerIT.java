@@ -250,26 +250,65 @@ class ServiceOrderControllerIT extends AbstractIntegrationTest {
         }
 
         @Test
-        void shouldFilterByCodesAndLabel() {
+        void shouldFindByOrderAndDeviceCodes() {
             JsonPath created = post(newDeviceBody(), HttpStatus.CREATED);
             int id = created.getInt("id");
             int device = created.getInt("customerDevice.id");
             order("NOVO");
 
-            assertThat(get(PATH + "?q=OS-" + id, HttpStatus.OK).getList("content.id"))
-                    .containsExactly(id);
-            assertThat(get(PATH + "?q=" + id, HttpStatus.OK).getList("content.id"))
-                    .containsExactly(id);
-            assertThat(
-                            get(PATH + "?q=ap-" + device, HttpStatus.OK)
-                                    .getList("content.customerDeviceId"))
-                    .containsOnly(device);
-            assertThat(get(PATH + "?q=Etiqueta", HttpStatus.OK).getList("content.id"))
-                    .containsExactly(id);
-            assertThat(search("317.814.770-51").getList("content.id")).contains(id);
-            assertThat(search("31781477051").getList("content.id")).contains(id);
-            assertThat(search("(11) 98765-4321").getList("content.id")).contains(id);
-            assertThat(search("11987654321").getList("content.id")).contains(id);
+            for (String q : List.of("OS-" + id, "os " + id, "#" + id, String.valueOf(id))) {
+                assertThat(search(q).getList("content.id", Integer.class))
+                        .as(q)
+                        .containsExactly(id);
+            }
+            for (String q : List.of("ap-" + device, "AP " + device)) {
+                assertThat(search(q).getList("content.customerDeviceId", Integer.class))
+                        .as(q)
+                        .containsOnly(device);
+            }
+        }
+
+        @Test
+        void shouldFindByCustomerTypeAndBrandOnly() {
+            JsonPath created = post(newDeviceBody(), HttpStatus.CREATED);
+            int id = created.getInt("id");
+            int generic = order("NOVO");
+            jdbcTemplate.update(
+                    "UPDATE customer_devices SET serial_number = 'SN-LOTEF-001' WHERE id = ?",
+                    created.getInt("customerDevice.id"));
+            int other = fixtures.customer("Rita Outra", "52998224725", "feminino", "r@example.com");
+            fixtures.customerPhone(other, "11955550001", true, "Celular");
+            fixtures.device(other, brandModelTypeId, technicianId, "NOVO");
+
+            assertThat(ids("Ventilador")).containsExactly(id);
+            assertThat(ids("mondial")).containsExactly(id);
+            assertThat(ids("Ordem Cliente")).containsExactlyInAnyOrder(id, generic);
+            assertThat(ids("Etiqueta")).as("label").isEmpty();
+            assertThat(ids("V40")).as("model").isEmpty();
+            assertThat(ids("SN-LOTEF-001")).as("serial number").isEmpty();
+            assertThat(ids("Ordem 4321")).as("text mixed with a number").isEmpty();
+        }
+
+        @Test
+        void shouldFindByWholePhoneOrDocumentOnly() {
+            int id = order("NOVO");
+            int other = fixtures.customer("Rita Outra", "52998224725", "feminino", "r@example.com");
+            fixtures.customerPhone(other, "11955554321", true, "Celular");
+            int otherOrder = fixtures.device(other, brandModelTypeId, technicianId, "NOVO");
+            int company =
+                    fixtures.customer("Oficina Alfa", "12ABC34501DE35", null, "a@example.com");
+            int companyOrder = fixtures.device(company, brandModelTypeId, technicianId, "NOVO");
+
+            for (String q : List.of("317.814.770-51", "31781477051")) {
+                assertThat(ids(q)).as(q).containsExactly(id);
+            }
+            for (String q : List.of("(11) 98765-4321", "11987654321", "98765-4321", "8765-4321")) {
+                assertThat(ids(q)).as(q).containsExactly(id);
+            }
+            assertThat(ids("5555-4321")).containsExactly(otherOrder);
+            assertThat(ids("12.ABC.345/01DE-35")).containsExactly(companyOrder);
+            assertThat(ids("78147705")).as("piece of a CPF").isEmpty();
+            assertThat(ids("1198765432")).as("phone missing its last digit").isEmpty();
         }
 
         @Test
@@ -611,6 +650,10 @@ class ServiceOrderControllerIT extends AbstractIntegrationTest {
                 .statusCode(HttpStatus.OK.value())
                 .extract()
                 .jsonPath();
+    }
+
+    private List<Integer> ids(String q) {
+        return search(q).getList("content.id", Integer.class);
     }
 
     private JsonPath status(int id, String status, HttpStatus expected) {
