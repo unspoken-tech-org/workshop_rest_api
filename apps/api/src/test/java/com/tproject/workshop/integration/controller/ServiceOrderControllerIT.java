@@ -37,6 +37,7 @@ class ServiceOrderControllerIT extends AbstractIntegrationTest {
         fixtures = new IntegrationFixtures(jdbcTemplate, context);
         fixtures.adminApiKey();
         customerId = fixtures.customer("Ordem Cliente");
+        fixtures.customerPhone(customerId, "11987654321", true, "Celular");
         technicianId = fixtures.technician("Ordem Tecnico", "T020");
         brandModelTypeId = fixtures.anyBrandModelType();
     }
@@ -240,6 +241,10 @@ class ServiceOrderControllerIT extends AbstractIntegrationTest {
                     .containsOnly(device);
             assertThat(get(PATH + "?q=Etiqueta", HttpStatus.OK).getList("content.id"))
                     .containsExactly(id);
+            assertThat(search("317.814.770-51").getList("content.id")).contains(id);
+            assertThat(search("31781477051").getList("content.id")).contains(id);
+            assertThat(search("(11) 98765-4321").getList("content.id")).contains(id);
+            assertThat(search("11987654321").getList("content.id")).contains(id);
         }
 
         @Test
@@ -569,6 +574,16 @@ class ServiceOrderControllerIT extends AbstractIntegrationTest {
                 .get(path)
                 .then()
                 .statusCode(expected.value())
+                .extract()
+                .jsonPath();
+    }
+
+    private JsonPath search(String q) {
+        return given().spec(auth())
+                .queryParam("q", q)
+                .get(PATH)
+                .then()
+                .statusCode(HttpStatus.OK.value())
                 .extract()
                 .jsonPath();
     }
