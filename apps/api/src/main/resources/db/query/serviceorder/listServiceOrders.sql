@@ -1,6 +1,9 @@
 -- Service order list and search (decision 10): :ORDER_ID / :CUSTOMER_DEVICE_ID come from
--- "OS-1423" / "1423" / "AP-1423"; :SEARCH_QUERY is fuzzy over customer, type, brand, model,
--- label and serial number. Same filters as /v1/device/filter plus technician.
+-- "OS-1423" / "1423" / "AP-1423"; :SEARCH_QUERY is fuzzy over customer name, type, brand,
+-- model, label and serial number, plus an exact normalized match for CPF/CNPJ and customer
+-- phones. Same filters as /v1/device/filter plus technician.
+-- CPF/CNPJ and phones are compared without punctuation so both the stored digits and a
+-- formatted query ("317.814.770-51", "(11) 98765-4321") match.
 SELECT o.id,
        'OS-' || o.id AS code,
        cd.id AS customer_device_id,
@@ -42,13 +45,35 @@ WHERE (COALESCE(array_length(:STATUS::text[], 1), 0) = 0 OR o.device_status = AN
   AND (:ORDER_ID::int IS NULL OR o.id = :ORDER_ID::int)
   AND (:CUSTOMER_DEVICE_ID::int IS NULL OR cd.id = :CUSTOMER_DEVICE_ID::int)
   AND (:SEARCH_QUERY::text IS NULL
-       OR (SELECT bool_and(
-                LOWER(immutable_unaccent(word))
-                <% LOWER(CONCAT_WS(' ', immutable_unaccent(ty.type), immutable_unaccent(b.brand),
-                                   immutable_unaccent(m.model), immutable_unaccent(cu.name),
-                                   immutable_unaccent(cd.label), cd.serial_number)))
-           FROM unnest(string_to_array(:SEARCH_QUERY::text, ' ')) AS word
-           WHERE word <> ''))
+       OR COALESCE((SELECT bool_and(
+                w.normalized_word
+                <% regexp_replace(
+                       LOWER(CONCAT_WS(' ',
+                           immutable_unaccent(ty.type),
+                           immutable_unaccent(b.brand),
+                           immutable_unaccent(m.model),
+                           immutable_unaccent(cu.name),
+                           immutable_unaccent(cd.label),
+                           immutable_unaccent(cd.serial_number))),
+                       '[^0-9a-z ]', '', 'g')
+                OR (w.normalized_word <> ''
+                    AND (regexp_replace(COALESCE(cu.cpf, ''), '[^0-9a-z]', '', 'g')
+                             LIKE '%' || w.normalized_word || '%'
+                         OR (regexp_replace(w.normalized_word, '[^0-9]', '', 'g') <> ''
+                             AND EXISTS (
+                                 SELECT 1
+                                 FROM customer_phones cp
+                                 JOIN phones p ON p.id = cp.id_phone
+                                 WHERE cp.id_customer = cu.id
+                                   AND regexp_replace(p.number, '\D', '', 'g')
+                                       LIKE '%' || regexp_replace(w.normalized_word, '[^0-9]', '', 'g') || '%')))))
+           FROM (
+               SELECT regexp_replace(LOWER(immutable_unaccent(word)), '[^0-9a-z]', '', 'g')
+                          AS normalized_word
+               FROM unnest(string_to_array(:SEARCH_QUERY::text, ' ')) AS word
+               WHERE word <> ''
+           ) w
+           WHERE w.normalized_word <> ''), TRUE))
 ORDER BY
     CASE WHEN :SEARCH_QUERY::text IS NOT NULL
          THEN word_similarity(LOWER(immutable_unaccent(:SEARCH_QUERY::text)),
