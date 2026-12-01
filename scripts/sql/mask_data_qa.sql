@@ -147,6 +147,18 @@ BEGIN
 END
 $$;
 
+-- 5c. D-14: customers.notes is free text written by the shop and may carry personal data,
+--     so it is cleared instead of restored. Guarded so the script still runs on dumps taken
+--     before V22.
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.columns
+               WHERE table_name = 'customers' AND column_name = 'notes') THEN
+        UPDATE customers SET notes = NULL WHERE notes IS NOT NULL;
+    END IF;
+END
+$$;
+
 -- 6. Revoke active session tokens and restored production API Keys
 TRUNCATE TABLE refresh_tokens CASCADE;
 
