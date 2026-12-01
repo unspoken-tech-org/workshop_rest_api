@@ -7,6 +7,7 @@ import com.tproject.workshop.dto.device.DeviceTableDto;
 import com.tproject.workshop.dto.serviceorder.AccessoriesResponse;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderQuery;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderResponse;
+import com.tproject.workshop.dto.serviceorder.ServiceOrderSearchQuery;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderSummaryResponse;
 import com.tproject.workshop.exception.BadRequestException;
 import com.tproject.workshop.exception.NotFoundException;
@@ -17,8 +18,6 @@ import java.time.Duration;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
@@ -34,8 +33,6 @@ public class ServiceOrderQueries {
     private final DeviceRepositoryJdbc deviceRepositoryJdbc;
     private final ServiceOrderRepositoryJdbc serviceOrderRepositoryJdbc;
 
-    private static final Pattern DEVICE_CODE = Pattern.compile("(?i)^AP-?(\\d{1,9})$");
-    private static final Pattern ORDER_CODE = Pattern.compile("(?i)^(?:OS-?)?(\\d{1,9})$");
     private static final Set<String> SORT_FIELDS = Set.of("entryDate", "status", "name", "id");
     private static final int ACCESSORY_LIMIT = 10;
 
@@ -46,27 +43,14 @@ public class ServiceOrderQueries {
     }
 
     /**
-     * Filtered list. {@code q} follows decision 10: {@code AP-1423} finds the device, {@code
-     * OS-1423} or {@code 1423} the order, anything else is fuzzy over customer, type, brand, model,
-     * label and serial number; without {@code q} the filters alone apply.
+     * Filtered list. {@code q} is classified by {@link ServiceOrderSearchQuery} (decision 10):
+     * AP/OS code, phone, CPF/CNPJ or free text over customer, type and brand; without {@code q} the
+     * filters alone apply.
      */
     public Page<ServiceOrderSummaryResponse> listOrders(ServiceOrderQuery query) {
         String[] sort = sort(query.sort());
-        String q = query.q();
-        if (q == null) {
-            return serviceOrderRepositoryJdbc.list(query, null, null, null, sort[0], sort[1]);
-        }
-        Matcher device = DEVICE_CODE.matcher(q);
-        if (device.matches()) {
-            return serviceOrderRepositoryJdbc.list(
-                    query, null, Integer.valueOf(device.group(1)), null, sort[0], sort[1]);
-        }
-        Matcher order = ORDER_CODE.matcher(q);
-        if (order.matches()) {
-            return serviceOrderRepositoryJdbc.list(
-                    query, Integer.valueOf(order.group(1)), null, null, sort[0], sort[1]);
-        }
-        return serviceOrderRepositoryJdbc.list(query, null, null, q, sort[0], sort[1]);
+        return serviceOrderRepositoryJdbc.list(
+                query, ServiceOrderSearchQuery.parse(query.q()), sort[0], sort[1]);
     }
 
     private static String[] sort(String sort) {

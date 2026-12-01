@@ -1,9 +1,11 @@
--- Service order list and search (decision 10): :ORDER_ID / :CUSTOMER_DEVICE_ID come from
--- "OS-1423" / "1423" / "AP-1423"; :SEARCH_QUERY is fuzzy over customer name, type, brand,
--- model, label and serial number, plus an exact normalized match for CPF/CNPJ and customer
--- phones. Same filters as /v1/device/filter plus technician.
--- CPF/CNPJ and phones are compared without punctuation so both the stored digits and a
--- formatted query ("317.814.770-51", "(11) 98765-4321") match.
+-- Service order list and search (decision 10, rule of 01/12). ServiceOrderSearchQuery
+-- classifies q and sets at most one kind of lookup:
+--   :ORDER_ID / :CUSTOMER_DEVICE_ID  exact OS / AP id;
+--   :PHONE_SUFFIX                    8-9 digits: a customer phone ending with them;
+--   :PHONE_FULL / :DOCUMENT          a phone equal to the digits or the exact CPF/CNPJ (either);
+--   :TEXT_QUERY                      each word fuzzy over customer name, type and brand.
+-- Model, label and serial number are not searchable. Stored phones and documents are compared
+-- without punctuation. Same filters as /v1/device/filter plus technician.
 SELECT o.id,
        'OS-' || o.id AS code,
        cd.id AS customer_device_id,
@@ -44,42 +46,42 @@ WHERE (COALESCE(array_length(:STATUS::text[], 1), 0) = 0 OR o.device_status = AN
   AND (:FINAL_ENTRY_DATE::date IS NULL OR o.entry_date < :FINAL_ENTRY_DATE::date + 1)
   AND (:ORDER_ID::int IS NULL OR o.id = :ORDER_ID::int)
   AND (:CUSTOMER_DEVICE_ID::int IS NULL OR cd.id = :CUSTOMER_DEVICE_ID::int)
-  AND (:SEARCH_QUERY::text IS NULL
+  AND (:PHONE_SUFFIX::text IS NULL
+       OR EXISTS (SELECT 1
+                  FROM customer_phones cp
+                  JOIN phones p ON p.id = cp.id_phone
+                  WHERE cp.id_customer = cu.id
+                    AND regexp_replace(p.number, '\D', '', 'g') LIKE '%' || :PHONE_SUFFIX::text))
+  AND ((:PHONE_FULL::text IS NULL AND :DOCUMENT::text IS NULL)
+       OR (:PHONE_FULL::text IS NOT NULL
+           AND EXISTS (SELECT 1
+                       FROM customer_phones cp
+                       JOIN phones p ON p.id = cp.id_phone
+                       WHERE cp.id_customer = cu.id
+                         AND regexp_replace(p.number, '\D', '', 'g') = :PHONE_FULL::text))
+       OR (:DOCUMENT::text IS NOT NULL
+           AND regexp_replace(UPPER(COALESCE(cu.cpf, '')), '[^0-9A-Z]', '', 'g') = :DOCUMENT::text))
+  AND (:TEXT_QUERY::text IS NULL
        OR COALESCE((SELECT bool_and(
                 w.normalized_word
                 <% regexp_replace(
                        LOWER(CONCAT_WS(' ',
                            immutable_unaccent(ty.type),
                            immutable_unaccent(b.brand),
-                           immutable_unaccent(m.model),
-                           immutable_unaccent(cu.name),
-                           immutable_unaccent(cd.label),
-                           immutable_unaccent(cd.serial_number))),
-                       '[^0-9a-z ]', '', 'g')
-                OR (w.normalized_word <> ''
-                    AND (regexp_replace(COALESCE(cu.cpf, ''), '[^0-9a-z]', '', 'g')
-                             LIKE '%' || w.normalized_word || '%'
-                         OR (regexp_replace(w.normalized_word, '[^0-9]', '', 'g') <> ''
-                             AND EXISTS (
-                                 SELECT 1
-                                 FROM customer_phones cp
-                                 JOIN phones p ON p.id = cp.id_phone
-                                 WHERE cp.id_customer = cu.id
-                                   AND regexp_replace(p.number, '\D', '', 'g')
-                                       LIKE '%' || regexp_replace(w.normalized_word, '[^0-9]', '', 'g') || '%')))))
+                           immutable_unaccent(cu.name))),
+                       '[^0-9a-z ]', '', 'g'))
            FROM (
                SELECT regexp_replace(LOWER(immutable_unaccent(word)), '[^0-9a-z]', '', 'g')
                           AS normalized_word
-               FROM unnest(string_to_array(:SEARCH_QUERY::text, ' ')) AS word
+               FROM unnest(string_to_array(:TEXT_QUERY::text, ' ')) AS word
                WHERE word <> ''
            ) w
            WHERE w.normalized_word <> ''), TRUE))
 ORDER BY
-    CASE WHEN :SEARCH_QUERY::text IS NOT NULL
-         THEN word_similarity(LOWER(immutable_unaccent(:SEARCH_QUERY::text)),
+    CASE WHEN :TEXT_QUERY::text IS NOT NULL
+         THEN word_similarity(LOWER(immutable_unaccent(:TEXT_QUERY::text)),
                   LOWER(CONCAT_WS(' ', immutable_unaccent(ty.type), immutable_unaccent(b.brand),
-                                  immutable_unaccent(m.model), immutable_unaccent(cu.name),
-                                  immutable_unaccent(cd.label), cd.serial_number))) END DESC NULLS LAST,
+                                  immutable_unaccent(cu.name)))) END DESC NULLS LAST,
     CASE WHEN :ORDER_BY_DIRECTION = 'ASC' THEN
         CASE :ORDER_BY_FIELD
             WHEN 'name' THEN cu.name
