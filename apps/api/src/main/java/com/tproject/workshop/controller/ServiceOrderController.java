@@ -48,9 +48,10 @@ public interface ServiceOrderController {
     @Operation(
             summary = "List service orders",
             description =
-                    "Paginated and filtered list. With q (decision 10), AP-XXXX finds the device,"
-                            + " OS-XXXX or XXXX the order, other text is fuzzy over customer, type,"
-                            + " brand, model, label and serial number.")
+                    "Paginated and filtered list. With q (decision 10), AP-XXXX finds the device;"
+                            + " OS-XXXX, #XXXX or up to 7 digits the order; 8-9 digits a phone"
+                            + " ending with them; 10-11 digits the full phone or the CPF; a valid"
+                            + " CNPJ the CNPJ; other text is fuzzy over customer, type and brand.")
     @ApiGlobalResponses
     @ApiResponse(responseCode = "200", description = "Service orders listed")
     @GetMapping
