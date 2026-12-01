@@ -65,7 +65,7 @@ SELECT jsonb_build_object(
         WHERE cd.id = so.id_customer_device),
     'customer', (
         SELECT jsonb_build_object(
-            'id', cu.id, 'name', cu.name, 'cpf', cu.cpf,
+            'id', cu.id, 'name', cu.name, 'cpf', cu.cpf, 'notes', cu.notes,
             'phones', COALESCE((
                 SELECT jsonb_agg(jsonb_build_object('id', p.id, 'number', p.number,
                                                     'main', cp.is_main, 'name', cp.alias)
