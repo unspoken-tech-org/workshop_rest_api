@@ -14,10 +14,9 @@ Read the matching file before the task (load it only then):
 | Before you... | Read |
 | --- | --- |
 | write or review code or tests | `CONVENTIONS.md` |
-| create a branch or fix a bug | `instructions/git/branches.md` |
+| create a branch, open/merge a PR or deploy | `../workshop-coord/GIT_AND_DEPLOY.md` |
 | commit | `instructions/git/commits.md` |
-| open or update a PR | `instructions/git/pull-requests.md` |
-| create a tag or release | `instructions/git/releases.md` |
+| create a tag or release (API specifics) | `instructions/git/releases.md` |
 
 ## Communication
 
