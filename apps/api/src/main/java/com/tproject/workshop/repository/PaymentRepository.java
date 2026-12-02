@@ -9,6 +9,7 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface PaymentRepository extends JpaRepository<Payment, Integer> {
+    boolean existsByDeviceId(int orderId);
 
     @Query("SELECT COALESCE(SUM(p.paymentValue), 0) FROM payments p WHERE p.device.id = :deviceId")
     BigDecimal sumPaymentValueByDeviceId(@Param("deviceId") Integer deviceId);

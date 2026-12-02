@@ -10,7 +10,7 @@ import jakarta.validation.constraints.Size;
 
 public record CustomerFilterDto(
         @Schema(description = "Customer ID filter", example = "1") Integer id,
-        @Schema(description = "Exact CPF filter", example = "52998224725") String cpf,
+        @Schema(description = "Exact CPF or CNPJ filter", example = "52998224725") String cpf,
         @Schema(description = "Phone number partial match filter", example = "11999887766")
                 String phone,
         @Schema(description = "Fuzzy search query on customer name", example = "Joo")

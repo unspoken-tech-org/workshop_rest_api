@@ -61,7 +61,7 @@ public class DeviceRepositoryJdbcImpl implements DeviceRepositoryJdbc {
                         .addValue(CUSTOMER_PHONE, deviceParams.getCustomerPhone(), Types.VARCHAR)
                         .addValue(
                                 CUSTOMER_CPF,
-                                UtilsString.onlyDigits(deviceParams.getCustomerCpf()),
+                                UtilsString.normalizeDocument(deviceParams.getCustomerCpf()),
                                 Types.VARCHAR)
                         .addValue(
                                 DEVICE_TYPES,
@@ -128,7 +128,7 @@ public class DeviceRepositoryJdbcImpl implements DeviceRepositoryJdbc {
                         .addValue(CUSTOMER_PHONE, params.customerPhone(), Types.VARCHAR)
                         .addValue(
                                 CUSTOMER_CPF,
-                                UtilsString.onlyDigits(params.customerCpf()),
+                                UtilsString.normalizeDocument(params.customerCpf()),
                                 Types.VARCHAR)
                         .addValue(STATUS, UtilsSql.toLiteralArray(params.status()))
                         .addValue(INITIAL_ENTRY_DATE, params.initialEntryDate(), Types.VARCHAR)

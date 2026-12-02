@@ -66,7 +66,8 @@ class DomainIntegrityIT extends AbstractIntegrationTest {
                                 "31781477051",
                                 "M",
                                 "a@example.com",
-                                List.of(new InputPhoneDto(null, "Casa A", sharedNumber, true))));
+                                List.of(new InputPhoneDto(null, "Casa A", sharedNumber, true)),
+                                null));
 
         CustomerOutputDto customerB =
                 customerService.saveCustomer(
@@ -77,8 +78,8 @@ class DomainIntegrityIT extends AbstractIntegrationTest {
                                 "b@example.com",
                                 List.of(
                                         new InputPhoneDto(null, "Principal B", "11988886666", true),
-                                        new InputPhoneDto(
-                                                null, "Trabalho B", sharedNumber, false))));
+                                        new InputPhoneDto(null, "Trabalho B", sharedNumber, false)),
+                                null));
 
         // Customer B updates their alias for the shared phone
         customerService.updateCustomer(
@@ -90,7 +91,8 @@ class DomainIntegrityIT extends AbstractIntegrationTest {
                         "b@example.com",
                         List.of(
                                 new InputPhoneDto(null, "Principal B", "11988886666", true),
-                                new InputPhoneDto(null, "Celular B", sharedNumber, false))));
+                                new InputPhoneDto(null, "Celular B", sharedNumber, false)),
+                        null));
 
         CustomerOutputDto reloadedA = customerService.findById(customerA.getCustomerId());
         CustomerOutputDto reloadedB = customerService.findById(customerB.getCustomerId());

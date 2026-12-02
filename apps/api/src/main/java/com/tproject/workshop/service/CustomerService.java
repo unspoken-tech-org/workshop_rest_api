@@ -23,6 +23,7 @@ import com.tproject.workshop.repository.CustomerRepository;
 import com.tproject.workshop.repository.DeviceRepository;
 import com.tproject.workshop.repository.PhoneRepository;
 import com.tproject.workshop.utils.UtilsString;
+import com.tproject.workshop.validation.CpfCnpjValidator;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -38,7 +39,10 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class CustomerService {
-    private static final String CPF_ALREADY_IN_USE = "O CPF informado já está em uso";
+    private static final String DOCUMENT_ALREADY_IN_USE = "O CPF/CNPJ informado já está em uso";
+    private static final String INVALID_DOCUMENT = "Número de CPF ou CNPJ inválido";
+    private static final String GENDER_REQUIRED_FOR_CPF =
+            "O sexo é obrigatório para clientes com CPF";
 
     private final CustomerRepository customerRepository;
     private final PhoneRepository phoneRepository;
@@ -82,8 +86,9 @@ public class CustomerService {
                 .customerId(customer.getIdCustomer())
                 .name(customer.getName())
                 .cpf(customer.getCpf())
-                .gender(customer.getGender())
+                .gender(UtilsString.emptyIfNull(customer.getGender()))
                 .email(customer.getEmail())
+                .notes(customer.getNotes())
                 .createdAt(customer.getCreatedAt().toLocalDateTime())
                 .phones(phones)
                 .customerDevices(customerDevices)
@@ -123,11 +128,12 @@ public class CustomerService {
 
     @Transactional
     public CustomerOutputDto saveCustomer(InputCustomerDtoRecord inputCustomerDto) {
-        String cpfOnlyDigits = UtilsString.onlyDigits(inputCustomerDto.cpf());
+        String document = normalizeDocument(inputCustomerDto.cpf());
+        String gender = resolveGender(document, inputCustomerDto.gender());
         customerRepository
-                .findFirstByCpf(cpfOnlyDigits)
+                .findFirstByCpf(document)
                 .ifPresent(customer -> {
-                    throw new EntityAlreadyExistsException(CPF_ALREADY_IN_USE);
+                    throw new EntityAlreadyExistsException(DOCUMENT_ALREADY_IN_USE);
                 });
 
         List<InputPhoneDto> phones =
@@ -136,10 +142,11 @@ public class CustomerService {
 
         Customer customer =
                 Customer.builder()
-                        .cpf(cpfOnlyDigits)
+                        .cpf(document)
                         .name(inputCustomerDto.name())
                         .email(inputCustomerDto.email())
-                        .gender(inputCustomerDto.gender())
+                        .gender(gender)
+                        .notes(inputCustomerDto.notes())
                         .customerPhones(new ArrayList<>())
                         .build();
 
@@ -166,6 +173,28 @@ public class CustomerService {
         };
     }
 
+    private static String normalizeDocument(String value) {
+        String document = UtilsString.normalizeDocument(value);
+        if (!CpfCnpjValidator.isCpf(document) && !CpfCnpjValidator.isCnpj(document)) {
+            throw new BadRequestException(INVALID_DOCUMENT);
+        }
+        return document;
+    }
+
+    /**
+     * Gender is required for a CPF (individual) and ignored for a CNPJ (company), which is stored
+     * as {@code NULL}.
+     */
+    private static String resolveGender(String document, String gender) {
+        if (CpfCnpjValidator.isCnpj(document)) {
+            return null;
+        }
+        if (gender == null || gender.isBlank()) {
+            throw new BadRequestException(GENDER_REQUIRED_FOR_CPF);
+        }
+        return gender;
+    }
+
     @Transactional
     public CustomerOutputDto updateCustomer(int id, InputCustomerDtoRecord inputCustomerDto) {
         Customer existingCustomer =
@@ -173,13 +202,14 @@ public class CustomerService {
                         .findById(id)
                         .orElseThrow(() -> NotFoundException.of("Cliente", id));
 
-        String cpfOnlyDigits = UtilsString.onlyDigits(inputCustomerDto.cpf());
+        String document = normalizeDocument(inputCustomerDto.cpf());
+        String gender = resolveGender(document, inputCustomerDto.gender());
 
         customerRepository
-                .findFirstByCpf(cpfOnlyDigits)
+                .findFirstByCpf(document)
                 .ifPresent(customer -> {
                     if (customer.getIdCustomer() != id) {
-                        throw new EntityAlreadyExistsException(CPF_ALREADY_IN_USE);
+                        throw new EntityAlreadyExistsException(DOCUMENT_ALREADY_IN_USE);
                     }
                 });
 
@@ -187,10 +217,11 @@ public class CustomerService {
                 Optional.ofNullable(inputCustomerDto.phones()).orElse(new ArrayList<>());
         validatePhones(phones, id);
 
-        existingCustomer.setCpf(cpfOnlyDigits);
+        existingCustomer.setCpf(document);
         existingCustomer.setName(inputCustomerDto.name());
         existingCustomer.setEmail(inputCustomerDto.email());
-        existingCustomer.setGender(inputCustomerDto.gender());
+        existingCustomer.setGender(gender);
+        existingCustomer.setNotes(inputCustomerDto.notes());
 
         this.syncCustomerPhones(existingCustomer, inputCustomerDto.phones());
 

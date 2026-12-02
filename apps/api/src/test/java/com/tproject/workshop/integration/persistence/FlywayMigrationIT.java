@@ -256,6 +256,81 @@ class FlywayMigrationIT extends AbstractIntegrationTest {
         assertThat(closedAt(1)).isNull();
     }
 
+    @Test
+    void shouldAcceptNullableGenderAndNormalizeAlphanumericDocumentsWhenMigratingThroughV22() {
+        recreateIsolatedSchema();
+        configureFlyway("21").migrate();
+        seedBaselineRowsInIsolatedSchema();
+        jdbcTemplate.update(
+                "INSERT INTO "
+                        + TEST_SCHEMA
+                        + ".customers (id, name, created_at, cpf, gender, email) "
+                        + "VALUES (2, 'Cliente CNPJ', CURRENT_TIMESTAMP, '12ABC34501DE35', 'M', 'cnpj@example.com')");
+
+        configureFlyway(MigrationVersion.LATEST.getVersion()).migrate();
+
+        assertThat(isNullable("gender")).isTrue();
+        assertThat(columnExists("notes")).isTrue();
+        assertThat(isNullable("notes")).isTrue();
+        assertThat(cpfIndexDefinition()).contains("regexp_replace(upper(", "[^0-9A-Z]");
+
+        jdbcTemplate.update(
+                "UPDATE "
+                        + TEST_SCHEMA
+                        + ".customers SET gender = NULL, notes = 'Só retira à tarde' WHERE id = 2");
+        assertThat(
+                        jdbcTemplate.queryForObject(
+                                "SELECT gender FROM " + TEST_SCHEMA + ".customers WHERE id = 2",
+                                String.class))
+                .isNull();
+        assertThat(
+                        jdbcTemplate.queryForObject(
+                                "SELECT notes FROM " + TEST_SCHEMA + ".customers WHERE id = 2",
+                                String.class))
+                .isEqualTo("Só retira à tarde");
+
+        // The recreated index ignores the mask and the case, so the same CNPJ cannot be repeated.
+        assertThatThrownBy(() ->
+                        jdbcTemplate.update(
+                                "INSERT INTO "
+                                        + TEST_SCHEMA
+                                        + ".customers (id, name, created_at, cpf, gender, email) "
+                                        + "VALUES (3, 'CNPJ Duplicado', CURRENT_TIMESTAMP, '12.abc.345/01de-35', 'M', 'duplicado@example.com')"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    private boolean isNullable(String columnName) {
+        return "YES"
+                .equals(
+                        jdbcTemplate.queryForObject(
+                                "SELECT is_nullable FROM information_schema.columns"
+                                        + " WHERE table_schema = ? AND table_name = 'customers'"
+                                        + " AND column_name = ?",
+                                String.class,
+                                TEST_SCHEMA,
+                                columnName));
+    }
+
+    private boolean columnExists(String columnName) {
+        Integer count =
+                jdbcTemplate.queryForObject(
+                        "SELECT count(*) FROM information_schema.columns"
+                                + " WHERE table_schema = ? AND table_name = 'customers'"
+                                + " AND column_name = ?",
+                        Integer.class,
+                        TEST_SCHEMA,
+                        columnName);
+        return count != null && count > 0;
+    }
+
+    private String cpfIndexDefinition() {
+        return jdbcTemplate.queryForObject(
+                "SELECT indexdef FROM pg_indexes WHERE schemaname = ? AND indexname ="
+                        + " 'idx_customers_cpf_unique'",
+                String.class,
+                TEST_SCHEMA);
+    }
+
     private String indexDefinition(String indexName) {
         return jdbcTemplate.queryForObject(
                 "SELECT indexdef FROM pg_indexes WHERE schemaname = ? AND indexname = ?",

@@ -24,7 +24,12 @@ public class CorsProperties {
 
     /** Headers allowed in requests (explicit list; add {@code traceparent} for a web front). */
     private List<String> allowedHeaders =
-            List.of("Authorization", "Content-Type", "X-API-Key", "X-Request-Id");
+            List.of(
+                    "Authorization",
+                    "Content-Type",
+                    "X-API-Key",
+                    "X-Request-Id",
+                    "Idempotency-Key");
 
     /** Headers exposed in responses. */
     private List<String> exposedHeaders = List.of("X-Request-Id");
