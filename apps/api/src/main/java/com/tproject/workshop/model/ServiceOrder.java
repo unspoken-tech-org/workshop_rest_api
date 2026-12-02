@@ -6,6 +6,7 @@ import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.util.List;
+import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -20,8 +21,9 @@ import org.hibernate.annotations.UpdateTimestamp;
 @ToString
 @NoArgsConstructor
 @FieldNameConstants(asEnum = true)
-@Entity(name = "devices")
-public class Device {
+@Entity
+@Table(name = "devices")
+public class ServiceOrder {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -98,17 +100,54 @@ public class Device {
 
     @OneToMany(mappedBy = "device", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     @ToString.Exclude
-    private List<DeviceHistory> deviceHistory;
+    private List<ServiceOrderHistory> deviceHistory;
 
-    public Device(int id) {
+    /**
+     * Physical device of this visit. Null only for rows inserted without it, which the database
+     * trigger {@code trg_devices_fill_customer_device} completes.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "id_customer_device")
+    @ToString.Exclude
+    private CustomerDevice customerDevice;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "id_origin_order")
+    @ToString.Exclude
+    private ServiceOrder originOrder;
+
+    @Column(name = "warranty_days")
+    private Integer warrantyDays = DEFAULT_WARRANTY_DAYS;
+
+    @Column(name = "public_token", nullable = false, updatable = false)
+    private UUID publicToken = UUID.randomUUID();
+
+    /** When the order last became ENTREGUE/DESCARTADO; drives the undo-close window. */
+    @Column(name = "closed_at")
+    private Timestamp closedAt;
+
+    public static final int DEFAULT_WARRANTY_DAYS = 90;
+
+    public ServiceOrder(int id) {
         this.id = id;
+    }
+
+    /**
+     * Links the physical device and copies its customer, type/brand/model and colors to the legacy
+     * columns, which the previous API image still reads until the contraction migration.
+     */
+    public void assignCustomerDevice(CustomerDevice device) {
+        this.customerDevice = device;
+        this.customer = device.getCustomer();
+        this.brandsModelsTypes = device.getBrandsModelsTypes();
+        this.colorIds = device.getColorIds();
     }
 
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;
         if (o == null || Hibernate.getClass(this) != Hibernate.getClass(o)) return false;
-        Device that = (Device) o;
+        ServiceOrder that = (ServiceOrder) o;
         return getId() != 0 && getId() == that.getId();
     }
 
