@@ -1,7 +1,7 @@
 package com.tproject.workshop.repository;
 
+import com.tproject.workshop.enums.DeviceStatusEnum;
 import com.tproject.workshop.model.ServiceOrder;
-import com.tproject.workshop.repository.jdbc.DeviceRepositoryJdbc;
 import java.sql.Timestamp;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -11,9 +11,18 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 @Repository
-public interface DeviceRepository
-        extends JpaRepository<ServiceOrder, Integer>, DeviceRepositoryJdbc {
+public interface DeviceRepository extends JpaRepository<ServiceOrder, Integer> {
     List<ServiceOrder> findByCustomerDeviceCustomerIdCustomerOrderByEntryDateDesc(int customerId);
+
+    /** Whether any order of the physical device has the status (decision 3: disposed device). */
+    boolean existsByCustomerDeviceIdAndDeviceStatus(int customerDeviceId, DeviceStatusEnum status);
+
+    /** Open orders of the device (decision 3: one open order per physical device). */
+    @Query(
+            "SELECT COUNT(o) > 0 FROM ServiceOrder o WHERE o.customerDevice.id = :deviceId"
+                    + " AND o.deviceStatus NOT IN (com.tproject.workshop.enums.DeviceStatusEnum.ENTREGUE,"
+                    + " com.tproject.workshop.enums.DeviceStatusEnum.DESCARTADO)")
+    boolean existsOpenOrder(@Param("deviceId") int customerDeviceId);
 
     @Modifying
     @Query("UPDATE ServiceOrder d SET d.lastViewedAt = :lastViewedAt WHERE d.id = :deviceId")
