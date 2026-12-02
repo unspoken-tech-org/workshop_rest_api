@@ -11,9 +11,6 @@ on:
   push:
     branches:
       - main
-      - 'infra/**'
-      - 'feature/**'
-      - 'fix/**'
       - 'release/**'
     paths:
       - 'apps/api/**'
