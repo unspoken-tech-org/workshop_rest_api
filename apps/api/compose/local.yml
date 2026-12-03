@@ -15,3 +15,49 @@ services:
       - "postgres"
       - "-c"
       - "timezone=America/Sao_Paulo"
+
+  # WAHA Core (engine NOWEB) para o fluxo de WhatsApp local. Fica atrás do profile
+  # "waha": quem sobe só o banco (comando do AGENTS.md) não vê diferença.
+  #
+  #   docker compose --project-directory . -p workshop_rest_api \
+  #     -f apps/api/compose/local.yml --profile waha up -d
+  #
+  # Com o serviço no ar, a API fala com ele por http://localhost:3000 com a chave
+  # padrão "local-dev-key" (ou a que estiver em WAHA_API_KEY):
+  #
+  #   WHATSAPP_NOTIFICATIONS_ENABLED=true WHATSAPP_PROVIDER=waha \
+  #   WAHA_BASE_URL=http://localhost:3000 WAHA_API_KEY=local-dev-key
+  #
+  # Pareamento pelo próprio front/API (GET /v1/whatsapp/qr), sem dashboard, igual
+  # à produção: a chave e o QR não trafegam fora do container.
+  waha:
+    container_name: workshop-waha-local
+    profiles: ["waha"]
+    # Mesma versão + digest do production.yml: local e produção rodam o mesmo WAHA.
+    image: devlikeapro/waha:noweb-2026.11.1@sha256:64aa714ae0c25441e2e94f2bcc91ad2174656c5598d7861be4052c9fe5b53022
+    restart: unless-stopped
+    environment:
+      # No local a chave fica em claro (não há coletor lendo o inspect do container).
+      WHATSAPP_API_KEY: ${WAHA_API_KEY:-local-dev-key}
+      WHATSAPP_DEFAULT_ENGINE: NOWEB
+      WHATSAPP_START_SESSION: ${WAHA_SESSION:-default}
+      WAHA_PRINT_QR: "False"
+      WAHA_DASHBOARD_ENABLED: "false"
+      WHATSAPP_SWAGGER_ENABLED: "false"
+      TZ: America/Sao_Paulo
+    ports:
+      # Configurável para não brigar com outro processo na 3000.
+      - "${WAHA_PORT:-3000}:3000"
+    volumes:
+      # Pareamento sobrevive a `down` (sem --volumes) e a recriações do container.
+      - waha_sessions_local:/app/.sessions
+    healthcheck:
+      test: [ "CMD-SHELL", "curl -fsS http://localhost:3000/ping > /dev/null || exit 1" ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    stop_grace_period: 30s
+
+volumes:
+  waha_sessions_local:
