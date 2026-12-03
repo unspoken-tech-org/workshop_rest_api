@@ -45,17 +45,4 @@ public interface CustomerContactController {
     CustomerContactOutputDto update(
             @Parameter(description = "Contact identifier") @PathVariable("id") int id,
             @Valid @RequestBody CustomerContactInputDto contact);
-
-    @Operation(
-            summary = "Mark failed automatic contact as sent manually",
-            description =
-                    "Fallback for an automatic WhatsApp notification that failed (deliveryStatus FAILED): "
-                            + "the message was sent manually (e.g. wa.me), so the contact becomes MANUAL, "
-                            + "stops being automated and counts as the order's latest contact.")
-    @ApiGlobalResponses
-    @ApiResponse(responseCode = "200", description = "Contact marked as sent manually")
-    @PostMapping("/{id}/mark-sent")
-    @ResponseStatus(HttpStatus.OK)
-    CustomerContactOutputDto markSentManually(
-            @Parameter(description = "Contact identifier") @PathVariable("id") int id);
 }

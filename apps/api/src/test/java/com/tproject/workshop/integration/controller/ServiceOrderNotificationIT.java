@@ -159,7 +159,7 @@ class ServiceOrderNotificationIT extends AbstractIntegrationTest {
 
         JsonPath marked =
                 given().spec(getAuthenticatedSpec())
-                        .post("/v1/customer-contact/" + contactId + "/mark-sent")
+                        .post("/v1/customer-contacts/" + contactId + "/mark-sent")
                         .then()
                         .statusCode(HttpStatus.OK.value())
                         .extract()
@@ -171,7 +171,7 @@ class ServiceOrderNotificationIT extends AbstractIntegrationTest {
                 .containsEntry("automated", false)
                 .containsEntry("has_made_contact", true);
         given().spec(getAuthenticatedSpec())
-                .post("/v1/customer-contact/" + contactId + "/mark-sent")
+                .post("/v1/customer-contacts/" + contactId + "/mark-sent")
                 .then()
                 .statusCode(HttpStatus.BAD_REQUEST.value());
     }
