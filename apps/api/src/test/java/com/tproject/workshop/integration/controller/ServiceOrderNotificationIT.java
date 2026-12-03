@@ -220,6 +220,18 @@ class ServiceOrderNotificationIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void shouldNotNotifyAgain_whenOrderIsAlreadyPronto() {
+        int orderId = order("EM_ANDAMENTO");
+        patchStatus(orderId, Map.of("status", "PRONTO", "notifyCustomer", true), HttpStatus.OK);
+        awaitContacts(orderId, 1);
+
+        patchStatus(orderId, Map.of("status", "PRONTO", "notifyCustomer", true), HttpStatus.OK);
+
+        assertThat(contactsOf(orderId)).hasSize(1);
+        assertThat(provider.sentTo(mainPhone)).hasSize(1);
+    }
+
+    @Test
     void shouldAcceptLegacyStatusBody_whenNotificationFieldsAreAbsent() {
         int orderId = order("EM_ANDAMENTO");
 

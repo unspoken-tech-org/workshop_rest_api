@@ -41,6 +41,7 @@ class ServiceOrderServiceTest {
     @Test
     void shouldScheduleReadyNotification_whenStatusBecomesProntoWithNotify() {
         ServiceOrderResponse response = stubFind();
+        when(commands.changeStatus(ORDER_ID, DeviceStatusEnum.PRONTO, "status")).thenReturn(true);
 
         ServiceOrderResponse result =
                 service.changeStatus(
@@ -80,6 +81,7 @@ class ServiceOrderServiceTest {
     @Test
     void shouldStillAnswer_whenNotificationFails() {
         ServiceOrderResponse response = stubFind();
+        when(commands.changeStatus(ORDER_ID, DeviceStatusEnum.PRONTO, "status")).thenReturn(true);
         doThrow(new IllegalStateException("boom")).when(notificationService).notifyCustomer(any());
 
         assertThat(
@@ -88,5 +90,17 @@ class ServiceOrderServiceTest {
                                 new ServiceOrderStatusRequest(
                                         DeviceStatusEnum.PRONTO, true, null, null)))
                 .isSameAs(response);
+    }
+
+    @Test
+    void shouldNotNotifyAgain_whenOrderIsAlreadyPronto() {
+        stubFind();
+        when(commands.changeStatus(ORDER_ID, DeviceStatusEnum.PRONTO, "status")).thenReturn(false);
+
+        service.changeStatus(
+                ORDER_ID, new ServiceOrderStatusRequest(DeviceStatusEnum.PRONTO, true, 5, "Oi"));
+
+        verify(notificationService, never()).notifyCustomer(any());
+        verify(notificationService, never()).notifyCustomerAsync(any());
     }
 }

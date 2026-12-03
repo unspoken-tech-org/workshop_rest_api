@@ -404,9 +404,10 @@ public class ServiceOrderCommands {
         return new CustomerDevice(customer, brandModelType, colorIds);
     }
 
-    public void changeStatus(int orderId, DeviceStatusEnum newStatus, String origin) {
+    /** Returns whether the status actually changed (a repeated status is a no-op). */
+    public boolean changeStatus(int orderId, DeviceStatusEnum newStatus, String origin) {
         ServiceOrder order = fetch(orderId);
-        applyStatus(order, newStatus, origin);
+        return applyStatus(order, newStatus, origin);
     }
 
     public void markUrgent(int orderId, boolean urgency) {
@@ -471,6 +472,11 @@ public class ServiceOrderCommands {
         }
     }
 
+    /** Customer of the order, or empty when the order has no customer linked. */
+    public Optional<Integer> customerIdOf(int orderId) {
+        return Optional.ofNullable(fetch(orderId).getCustomer()).map(Customer::getIdCustomer);
+    }
+
     /** Status carried by the latest contact of the order (API #193). */
     public void applyContactStatus(int orderId, DeviceStatusEnum status) {
         applyStatus(fetch(orderId), status, "customer_contact");
@@ -487,12 +493,12 @@ public class ServiceOrderCommands {
                 .orElseThrow(() -> NotFoundException.of("Aparelho", orderId));
     }
 
-    private void applyStatus(ServiceOrder order, DeviceStatusEnum newStatus, String origin) {
+    private boolean applyStatus(ServiceOrder order, DeviceStatusEnum newStatus, String origin) {
         DeviceStatusEnum previous = order.getDeviceStatus();
         boolean previousUrgency = order.isUrgency();
         Instant now = clock.instant();
         if (!order.changeStatus(newStatus, now)) {
-            return;
+            return false;
         }
         eventRecorder.record(
                 ObservabilityEventCatalog.DEVICE_STATUS_CHANGED,
@@ -514,6 +520,7 @@ public class ServiceOrderCommands {
                             "status.new", newStatus.name().toLowerCase(Locale.ROOT),
                             "turnaround.band", TurnaroundBand.of(entry, now)));
         }
+        return true;
     }
 
     private static final String WARRANTY_EXPIRED = "warranty.expired";

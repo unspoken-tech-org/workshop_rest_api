@@ -73,8 +73,10 @@ public class ServiceOrderService {
      * response and an async send used to land after it (WORKS-20).
      */
     public ServiceOrderResponse changeStatus(int orderId, ServiceOrderStatusRequest request) {
-        commands.changeStatus(orderId, request.status(), "status");
-        if (request.status() == DeviceStatusEnum.PRONTO && request.shouldNotifyCustomer()) {
+        boolean changed = commands.changeStatus(orderId, request.status(), "status");
+        if (changed
+                && request.status() == DeviceStatusEnum.PRONTO
+                && request.shouldNotifyCustomer()) {
             notifyNow(
                     new ServiceOrderNotificationService.Notification(
                             NotificationTemplateKey.SERVICE_ORDER_READY,
@@ -115,7 +117,7 @@ public class ServiceOrderService {
         try {
             return queries.operationalAlerts();
         } catch (RuntimeException e) {
-            log.error("Operational alerts could not be loaded; returning the Home without them", e);
+            log.warn("Operational alerts could not be loaded; returning the Home without them", e);
             return null;
         }
     }
