@@ -53,6 +53,9 @@ inputs:
   jwt-public-b64:
     description: 'RSA public key in base64'
     required: true
+  waha-api-key:
+    description: 'Chave que a API envia ao WAHA em X-Api-Key (o WAHA recebe só o hash sha512)'
+    required: true
   pgbackrest-s3-bucket:
     description: 'pgBackRest S3 bucket name'
     required: true
@@ -110,6 +113,7 @@ runs:
         ADMIN_EMAIL: ${{ inputs.admin-email }}
         JWT_PRIVATE_KEY: ${{ inputs.jwt-private-b64 }}
         JWT_PUBLIC_KEY: ${{ inputs.jwt-public-b64 }}
+        WAHA_API_KEY: ${{ inputs.waha-api-key }}
         PGBACKREST_S3_BUCKET: ${{ inputs.pgbackrest-s3-bucket }}
         PGBACKREST_S3_ENDPOINT: ${{ inputs.pgbackrest-s3-endpoint }}
         PGBACKREST_S3_REGION: ${{ inputs.pgbackrest-s3-region }}
@@ -158,6 +162,15 @@ runs:
         echo "${JWT_PUBLIC_KEY}" | base64 -d > /tmp/public.pem
         chmod 600 /tmp/private-pkcs8.pem
         chmod 644 /tmp/public.pem
+
+        # Chave do WAHA: a API a envia em X-Api-Key e o container do WAHA recebe só
+        # o sha512 (o deploy.sh deriva), então a chave em claro nunca entra no env
+        # de um container. Exigida longa e em uma linha, como um token de verdade.
+        [[ "${#WAHA_API_KEY}" -ge 32 && "${WAHA_API_KEY}" != *[[:space:]]* ]] || {
+          echo "waha-api-key must be a single-line key of at least 32 characters" >&2
+          exit 1
+        }
+        ( umask 077 && printf '%s' "${WAHA_API_KEY}" > /tmp/waha_api_key )
 
         ( umask 077 && printf '%s' "${SCRAPE_PASSWORD_HASH}" > /tmp/scrape_password_hash )
 
@@ -215,7 +228,7 @@ runs:
 
         echo "Deploy files prepared:"
         ls -la /tmp/.env /tmp/private-pkcs8.pem /tmp/public.pem /tmp/scrape_password_hash \
-          /tmp/db_password /tmp/pgbackrest-repo1.conf \
+          /tmp/waha_api_key /tmp/db_password /tmp/pgbackrest-repo1.conf \
           /tmp/healthchecks-backup-full-url /tmp/healthchecks-backup-diff-url
 
     - name: Upload files to server
@@ -246,6 +259,7 @@ runs:
           "${PAYLOAD_ROOT}/config/secrets"
         printf '%s' 'validation-only' > "${PAYLOAD_ROOT}/config/observability/scrape_password_hash"
         printf '%s' 'validation-only' > "${PAYLOAD_ROOT}/config/secrets/db_password"
+        printf '%s' 'validation-only' > "${PAYLOAD_ROOT}/config/secrets/waha_api_key"
         printf '%s' 'validation-only' > "${PAYLOAD_ROOT}/config/secrets/pgbackrest-repo1.conf"
         touch "${PAYLOAD_ROOT}/Dockerfile.pgbackrest"
         printf '%s\n' \
@@ -267,7 +281,7 @@ runs:
 
         scp -o ConnectTimeout=30 \
           /tmp/.env /tmp/private-pkcs8.pem /tmp/public.pem /tmp/scrape_password_hash \
-          /tmp/db_password /tmp/pgbackrest-repo1.conf \
+          /tmp/waha_api_key /tmp/db_password /tmp/pgbackrest-repo1.conf \
           /tmp/healthchecks-backup-full-url /tmp/healthchecks-backup-diff-url \
           "${DEPLOY_SCRIPT}" \
           "apps/api/infra/pgbackrest/pgbackrest.conf" \
