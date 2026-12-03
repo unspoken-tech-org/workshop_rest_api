@@ -23,6 +23,7 @@ import com.tproject.workshop.repository.CustomerContactRepository;
 import com.tproject.workshop.support.fixtures.CustomerContactTestBuilder;
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.util.Optional;
 import org.assertj.core.api.Assertions;
@@ -72,7 +73,9 @@ class CustomerContactServiceTest {
     @Test
     void save_shouldUpdateDeviceStatus_whenNewContactIsTheLatest() {
         stubSaveAndTechnician();
-        when(customerContactRepository.findFirstByDeviceIdOrderByLastContactDescIdDesc(DEVICE_ID))
+        when(customerContactRepository
+                        .findFirstByDeviceIdAndDeliveryStatusNotOrderByLastContactDescIdDesc(
+                                DEVICE_ID, ContactDeliveryStatus.FAILED))
                 .thenAnswer(invocation -> Optional.of(contactWithId(10, DeviceStatusEnum.PRONTO)));
 
         customerContactService.save(input("pronto", "2026-06-03T10:00:00"));
@@ -84,7 +87,9 @@ class CustomerContactServiceTest {
     @Test
     void save_shouldNotUpdateDeviceStatus_whenBackdatedContactIsNotTheLatest() {
         stubSaveAndTechnician();
-        when(customerContactRepository.findFirstByDeviceIdOrderByLastContactDescIdDesc(DEVICE_ID))
+        when(customerContactRepository
+                        .findFirstByDeviceIdAndDeliveryStatusNotOrderByLastContactDescIdDesc(
+                                DEVICE_ID, ContactDeliveryStatus.FAILED))
                 .thenReturn(Optional.of(contactWithId(5, DeviceStatusEnum.ENTREGUE)));
 
         customerContactService.save(input("em_andamento", "2024-01-01T10:00:00"));
@@ -110,7 +115,9 @@ class CustomerContactServiceTest {
         stubSaveAndTechnician();
         CustomerContact oldContact = contactWithId(3, DeviceStatusEnum.EM_ANDAMENTO);
         when(customerContactRepository.findById(3)).thenReturn(Optional.of(oldContact));
-        when(customerContactRepository.findFirstByDeviceIdOrderByLastContactDescIdDesc(DEVICE_ID))
+        when(customerContactRepository
+                        .findFirstByDeviceIdAndDeliveryStatusNotOrderByLastContactDescIdDesc(
+                                DEVICE_ID, ContactDeliveryStatus.FAILED))
                 .thenReturn(Optional.of(contactWithId(7, DeviceStatusEnum.ENTREGUE)));
 
         customerContactService.update(3, input("aguardando", "2024-01-10T09:00:00"));
@@ -130,7 +137,8 @@ class CustomerContactServiceTest {
         verify(serviceOrderCommands, never())
                 .applyContactStatus(anyInt(), any(DeviceStatusEnum.class));
         verify(customerContactRepository, never())
-                .findFirstByDeviceIdOrderByLastContactDescIdDesc(anyInt());
+                .findFirstByDeviceIdAndDeliveryStatusNotOrderByLastContactDescIdDesc(
+                        anyInt(), any());
     }
 
     @Test
@@ -138,7 +146,9 @@ class CustomerContactServiceTest {
         stubSaveAndTechnician();
         CustomerContact latestContact = contactWithId(7, DeviceStatusEnum.EM_ANDAMENTO);
         when(customerContactRepository.findById(7)).thenReturn(Optional.of(latestContact));
-        when(customerContactRepository.findFirstByDeviceIdOrderByLastContactDescIdDesc(DEVICE_ID))
+        when(customerContactRepository
+                        .findFirstByDeviceIdAndDeliveryStatusNotOrderByLastContactDescIdDesc(
+                                DEVICE_ID, ContactDeliveryStatus.FAILED))
                 .thenReturn(Optional.of(latestContact));
 
         customerContactService.update(7, input("pronto", "2026-06-03T10:00:00"));
@@ -179,7 +189,9 @@ class CustomerContactServiceTest {
     @Test
     void save_shouldHandleNullContactTypeWithoutNpeAndParseUtcZDate() {
         stubSaveAndTechnician();
-        when(customerContactRepository.findFirstByDeviceIdOrderByLastContactDescIdDesc(DEVICE_ID))
+        when(customerContactRepository
+                        .findFirstByDeviceIdAndDeliveryStatusNotOrderByLastContactDescIdDesc(
+                                DEVICE_ID, ContactDeliveryStatus.FAILED))
                 .thenAnswer(invocation ->
                         Optional.of(contactWithId(10, DeviceStatusEnum.EM_ANDAMENTO)));
 
@@ -344,5 +356,40 @@ class CustomerContactServiceTest {
                 .withDeviceId(DEVICE_ID)
                 .withStatus(status)
                 .build();
+    }
+
+    @Test
+    void markSentManually_shouldTurnFailedAutomaticContactIntoManual() {
+        stubSaveAndTechnician();
+        CustomerContact failed = contactWithId(9, DeviceStatusEnum.PRONTO);
+        failed.setAutomated(true);
+        failed.setDeliveryStatus(ContactDeliveryStatus.FAILED);
+        failed.setType("mensagem");
+        failed.setConversation("Seu aparelho está pronto");
+        failed.setLastContact(Timestamp.valueOf("2026-01-01 08:00:00"));
+        when(customerContactRepository.findById(9)).thenReturn(Optional.of(failed));
+
+        CustomerContactOutputDto result = customerContactService.markSentManually(9);
+
+        verify(serviceOrderCommands).ensureOpenForContact(DEVICE_ID);
+        assertThat(failed.getDeliveryStatus()).isEqualTo(ContactDeliveryStatus.MANUAL);
+        assertThat(failed.isAutomated()).isFalse();
+        assertThat(failed.isHasMadeContact()).isTrue();
+        assertThat(failed.getLastContact().toLocalDateTime())
+                .isEqualTo(LocalDateTime.now(TestClock.FIXED));
+        assertThat(result.conversation()).isEqualTo("Seu aparelho está pronto");
+        verify(serviceOrderCommands, never())
+                .applyContactStatus(anyInt(), any(DeviceStatusEnum.class));
+    }
+
+    @Test
+    void markSentManually_shouldRejectContactThatDidNotFail() {
+        CustomerContact sent = contactWithId(9, DeviceStatusEnum.PRONTO);
+        sent.setDeliveryStatus(ContactDeliveryStatus.SENT);
+        when(customerContactRepository.findById(9)).thenReturn(Optional.of(sent));
+
+        assertThatThrownBy(() -> customerContactService.markSentManually(9))
+                .isInstanceOf(BadRequestException.class);
+        verify(customerContactRepository, never()).save(any());
     }
 }

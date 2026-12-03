@@ -97,6 +97,37 @@ public class CustomerContactService {
     }
 
     /**
+     * Fallback manual de um envio automático que falhou: o técnico enviou a mensagem por fora
+     * (wa.me). O contato passa a MANUAL, deixa de ser automatizado e vira o último contato da OS.
+     */
+    @Transactional
+    public CustomerContactOutputDto markSentManually(int id) {
+        CustomerContact contact =
+                customerContactRepository
+                        .findById(id)
+                        .orElseThrow(() -> NotFoundException.of("Contato", id));
+        if (contact.getDeliveryStatus() != ContactDeliveryStatus.FAILED) {
+            throw new BadRequestException(
+                    "Apenas contatos com envio automático falho podem ser marcados como enviados manualmente");
+        }
+        serviceOrderCommands.ensureOpenForContact(contact.getDeviceId());
+        TechnicianResponseDto technician = technicianService.findByIdDto(contact.getTechnicianId());
+
+        contact.setDeliveryStatus(ContactDeliveryStatus.MANUAL);
+        contact.setAutomated(false);
+        contact.setHasMadeContact(true);
+        contact.setLastContact(Timestamp.valueOf(LocalDateTime.now(clock)));
+        CustomerContact saved = customerContactRepository.save(contact);
+        recordContact(
+                ObservabilityEventCatalog.CUSTOMER_CONTACT_UPDATED,
+                ContactChannel.fromNullable(saved.getType()).orElse(null),
+                saved,
+                saved.getDeviceStatus());
+
+        return toDto(saved, technician.name());
+    }
+
+    /**
      * O status informado no contato representa o aparelho no momento daquele contato. Só o contato
      * mais recente (por data, com desempate pelo id) pode refletir no status atual do aparelho;
      * corrigir ou registrar um contato antigo não reverte, por exemplo, um aparelho ENTREGUE.
@@ -104,7 +135,8 @@ public class CustomerContactService {
     private void updateDeviceStatusIfLatestContact(CustomerContact contact) {
         boolean isLatestContact =
                 customerContactRepository
-                        .findFirstByDeviceIdOrderByLastContactDescIdDesc(contact.getDeviceId())
+                        .findFirstByDeviceIdAndDeliveryStatusNotOrderByLastContactDescIdDesc(
+                                contact.getDeviceId(), ContactDeliveryStatus.FAILED)
                         .map(latest -> latest.getId().equals(contact.getId()))
                         .orElse(false);
 

@@ -78,6 +78,14 @@ public class NotificationTemplateService {
         return NotificationTemplateResponse.from(notificationTemplateRepository.save(template));
     }
 
+    /** True when the template exists and is enabled (disabled templates are never sent). */
+    public boolean isEnabled(NotificationTemplateKey key) {
+        return notificationTemplateRepository
+                .findById(key.name())
+                .map(NotificationTemplate::isEnabled)
+                .orElse(false);
+    }
+
     /**
      * Text of the template rendered for an order, or empty when the template is disabled (the
      * caller must not send the notification in that case).

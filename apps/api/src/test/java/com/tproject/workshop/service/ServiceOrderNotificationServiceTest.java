@@ -1,0 +1,101 @@
+package com.tproject.workshop.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.tproject.workshop.enums.ContactDeliveryStatus;
+import com.tproject.workshop.enums.DeviceStatusEnum;
+import com.tproject.workshop.enums.NotificationTemplateKey;
+import com.tproject.workshop.notification.whatsapp.WhatsAppDeliveryException;
+import com.tproject.workshop.notification.whatsapp.WhatsAppNotificationProvider;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+@ExtendWith(MockitoExtension.class)
+class ServiceOrderNotificationServiceTest {
+
+    private static final ServiceOrderNotificationService.Notification READY =
+            new ServiceOrderNotificationService.Notification(
+                    NotificationTemplateKey.SERVICE_ORDER_READY, 10, null, null);
+
+    @Mock private AutomatedContactService automatedContactService;
+    @Mock private WhatsAppNotificationProvider provider;
+
+    @InjectMocks private ServiceOrderNotificationService service;
+
+    private static AutomatedContactService.Draft draft(String phone) {
+        return new AutomatedContactService.Draft(
+                10, 2, 5, phone, "Seu aparelho está pronto", DeviceStatusEnum.PRONTO);
+    }
+
+    @Test
+    void shouldRecordSentContact_whenProviderDelivers() {
+        AutomatedContactService.Draft draft = draft("11987654321");
+        when(automatedContactService.prepare(
+                        NotificationTemplateKey.SERVICE_ORDER_READY, 10, null, null))
+                .thenReturn(Optional.of(draft));
+
+        Optional<ContactDeliveryStatus> status = service.notifyCustomer(READY);
+
+        assertThat(status).contains(ContactDeliveryStatus.SENT);
+        verify(provider).send("11987654321", "Seu aparelho está pronto");
+        verify(automatedContactService).record(draft, ContactDeliveryStatus.SENT);
+    }
+
+    @Test
+    void shouldRecordFailedContact_whenProviderFails() {
+        AutomatedContactService.Draft draft = draft("11987654321");
+        when(automatedContactService.prepare(any(), any(Integer.class), any(), any()))
+                .thenReturn(Optional.of(draft));
+        when(provider.name()).thenReturn("waha");
+        doThrow(new WhatsAppDeliveryException("offline"))
+                .when(provider)
+                .send(anyString(), anyString());
+
+        Optional<ContactDeliveryStatus> status = service.notifyCustomer(READY);
+
+        assertThat(status).contains(ContactDeliveryStatus.FAILED);
+        verify(automatedContactService).record(draft, ContactDeliveryStatus.FAILED);
+    }
+
+    @Test
+    void shouldRecordFailedContactWithoutCallingProvider_whenCustomerHasNoPhone() {
+        AutomatedContactService.Draft draft = draft(null);
+        when(automatedContactService.prepare(any(), any(Integer.class), any(), any()))
+                .thenReturn(Optional.of(draft));
+
+        assertThat(service.notifyCustomer(READY)).contains(ContactDeliveryStatus.FAILED);
+        verify(provider, never()).send(any(), any());
+        verify(automatedContactService).record(draft, ContactDeliveryStatus.FAILED);
+    }
+
+    @Test
+    void shouldDoNothing_whenThereIsNothingToSend() {
+        when(automatedContactService.prepare(any(), any(Integer.class), any(), any()))
+                .thenReturn(Optional.empty());
+
+        assertThat(service.notifyCustomer(READY)).isEmpty();
+        verify(provider, never()).send(any(), any());
+        verify(automatedContactService, never()).record(any(), any());
+    }
+
+    @Test
+    void shouldSwallowUnexpectedErrors_whenRecordingFails() {
+        AutomatedContactService.Draft draft = draft("11987654321");
+        when(automatedContactService.prepare(any(), any(Integer.class), any(), any()))
+                .thenReturn(Optional.of(draft));
+        when(automatedContactService.record(draft, ContactDeliveryStatus.SENT))
+                .thenThrow(new IllegalStateException("db down"));
+
+        assertThat(service.notifyCustomer(READY)).isEmpty();
+    }
+}
