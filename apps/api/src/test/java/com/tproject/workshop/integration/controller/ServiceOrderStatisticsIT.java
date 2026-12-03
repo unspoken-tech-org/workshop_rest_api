@@ -1,0 +1,195 @@
+package com.tproject.workshop.integration.controller;
+
+import static io.restassured.RestAssured.given;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.tproject.workshop.integration.support.AbstractIntegrationTest;
+import com.tproject.workshop.support.fixtures.IntegrationFixtures;
+import io.restassured.path.json.JsonPath;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
+import org.springframework.http.HttpStatus;
+
+/**
+ * Operational alerts of {@code GET /v1/service-orders/statistics} (WORKS-11): ready awaiting
+ * pickup, orders without contact and the repair cycle discounting AGUARDANDO.
+ */
+class ServiceOrderStatisticsIT extends AbstractIntegrationTest {
+
+    private static final String PATH = "/v1/service-orders/statistics";
+
+    @Autowired private ApplicationContext context;
+
+    private IntegrationFixtures fixtures;
+    private int customerId;
+    private int technicianId;
+    private int phoneType;
+    private int notebookType;
+
+    @BeforeEach
+    void seed() {
+        fixtures = new IntegrationFixtures(jdbcTemplate, context);
+        fixtures.adminApiKey();
+        customerId = fixtures.customer("Alerta Cliente");
+        technicianId = fixtures.technician("Alerta Tecnico", "T100");
+        phoneType = fixtures.brandModelType("Samsung", "Galaxy", "Celular");
+        notebookType = fixtures.brandModelType("Dell", "Inspiron", "Notebook");
+    }
+
+    @Test
+    @DisplayName("Returns zeroed alerts, null cycle and default thresholds without orders")
+    void shouldReturnZeroedAlerts_whenThereAreNoOrders() {
+        JsonPath body = statistics();
+
+        assertThat(body.getLong("operationalAlerts.readyAwaitingPickupCount")).isZero();
+        assertThat(body.getLong("operationalAlerts.withoutContactCount")).isZero();
+        assertThat(body.getLong("operationalAlerts.withoutContactWaitingCount")).isZero();
+        assertThat(body.getLong("operationalAlerts.withoutContactNotApprovedCount")).isZero();
+        assertThat((Object) body.get("operationalAlerts.averageRepairDays")).isNull();
+        assertThat(body.getList("operationalAlerts.averageRepairDaysByDeviceType")).isEmpty();
+        assertThat(body.getInt("operationalAlerts.thresholds.readyDays")).isEqualTo(7);
+        assertThat(body.getInt("operationalAlerts.thresholds.noContactDays")).isEqualTo(5);
+        assertThat(body.getInt("operationalAlerts.thresholds.discardNoticeDays")).isEqualTo(180);
+    }
+
+    @Test
+    @DisplayName("Counts ready orders without pickup beyond the threshold, including legacy rows")
+    void shouldCountReadyAwaitingPickup_whenProntoWithoutDepartureBeyondThreshold() {
+        int oldReady = order("PRONTO", 20);
+        statusHistory(oldReady, "APROVADO", "PRONTO", 10);
+
+        int recentReady = order("PRONTO", 9);
+        statusHistory(recentReady, "APROVADO", "PRONTO", 5);
+
+        int pickedUp = order("PRONTO", 20);
+        statusHistory(pickedUp, "APROVADO", "PRONTO", 10);
+        jdbcTemplate.update(
+                "UPDATE devices SET departure_date = CURRENT_TIMESTAMP - INTERVAL '1 day'"
+                        + " WHERE id = ?",
+                pickedUp);
+
+        // Legacy order without a PRONTO transition: the fallback is last_update/created_at.
+        int legacyReady = order("PRONTO", 30);
+        jdbcTemplate.update(
+                "UPDATE devices SET last_update = CURRENT_TIMESTAMP - INTERVAL '8 days'"
+                        + " WHERE id = ?",
+                legacyReady);
+
+        assertThat(statistics().getLong("operationalAlerts.readyAwaitingPickupCount")).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("Splits stale orders without contact by AGUARDANDO and NAO_APROVADO")
+    void shouldSplitWithoutContact_whenWaitingOrNotApprovedAreStale() {
+        order("AGUARDANDO", 10);
+        order("NAO_APROVADO", 8);
+        int waitingWithRecentContact = order("AGUARDANDO", 10);
+        contact(waitingWithRecentContact, "AGUARDANDO", 1);
+        int notApprovedWithOldContact = order("NAO_APROVADO", 10);
+        contact(notApprovedWithOldContact, "NAO_APROVADO", 6);
+        order("AGUARDANDO", 2);
+
+        JsonPath body = statistics();
+
+        assertThat(body.getLong("operationalAlerts.withoutContactCount")).isEqualTo(3);
+        assertThat(body.getLong("operationalAlerts.withoutContactWaitingCount")).isEqualTo(1);
+        assertThat(body.getLong("operationalAlerts.withoutContactNotApprovedCount")).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("Averages the repair cycle discounting AGUARDANDO in the last 90 days")
+    void shouldAverageRepairCycleDiscountingWaitingTime() {
+        // 10 days from entry to PRONTO, 2 of them in AGUARDANDO -> 8 days.
+        int withWaiting = order(phoneType, "PRONTO", 20);
+        statusHistory(withWaiting, "", "NOVO", 20);
+        statusHistory(withWaiting, "NOVO", "AGUARDANDO", 16);
+        statusHistory(withWaiting, "AGUARDANDO", "APROVADO", 14);
+        statusHistory(withWaiting, "APROVADO", "PRONTO", 10);
+
+        // 3 days from entry to PRONTO, no waiting.
+        int withoutWaiting = order(notebookType, "PRONTO", 8);
+        statusHistory(withoutWaiting, "", "NOVO", 8);
+        statusHistory(withoutWaiting, "NOVO", "EM_ANDAMENTO", 7);
+        statusHistory(withoutWaiting, "EM_ANDAMENTO", "PRONTO", 5);
+
+        // Legacy order without a PRONTO transition: the fallback is last_update/created_at.
+        int legacyReady = order(notebookType, "PRONTO", 12);
+        jdbcTemplate.update(
+                "UPDATE devices SET last_update = CURRENT_TIMESTAMP - INTERVAL '6 days'"
+                        + " WHERE id = ?",
+                legacyReady);
+
+        // Ready 100 days ago: outside the 90-day window, so it does not skew the average.
+        int outsideWindow = order(phoneType, "PRONTO", 120);
+        statusHistory(outsideWindow, "", "NOVO", 120);
+        statusHistory(outsideWindow, "APROVADO", "PRONTO", 100);
+
+        JsonPath body = statistics();
+
+        assertThat(body.getDouble("operationalAlerts.averageRepairDays")).isEqualTo(5.7);
+        assertThat(
+                        body.getList(
+                                "operationalAlerts.averageRepairDaysByDeviceType.deviceTypeName",
+                                String.class))
+                .containsExactly("notebook", "celular");
+        assertThat(
+                        body.getList(
+                                "operationalAlerts.averageRepairDaysByDeviceType.averageDays",
+                                Double.class))
+                .containsExactly(4.5, 8.0);
+        assertThat(
+                        body.getList(
+                                "operationalAlerts.averageRepairDaysByDeviceType.sampleCount",
+                                Integer.class))
+                .containsExactly(2, 1);
+    }
+
+    private JsonPath statistics() {
+        return given().spec(getAuthenticatedSpec())
+                .get(PATH)
+                .then()
+                .statusCode(HttpStatus.OK.value())
+                .extract()
+                .jsonPath();
+    }
+
+    private int order(String status, int entryDaysAgo) {
+        return order(phoneType, status, entryDaysAgo);
+    }
+
+    private int order(int brandModelTypeId, String status, int entryDaysAgo) {
+        int id = fixtures.device(customerId, brandModelTypeId, technicianId, status);
+        jdbcTemplate.update(
+                "UPDATE devices SET entry_date = CURRENT_TIMESTAMP - make_interval(days => ?)"
+                        + " WHERE id = ?",
+                entryDaysAgo,
+                id);
+        return id;
+    }
+
+    private void statusHistory(int orderId, String oldStatus, String newStatus, int daysAgo) {
+        jdbcTemplate.update(
+                "INSERT INTO device_history (id_device, field_name, old_value, new_value,"
+                        + " history_date) VALUES (?, 'device_status', ?, ?,"
+                        + " CURRENT_TIMESTAMP - make_interval(days => ?))",
+                orderId,
+                oldStatus,
+                newStatus,
+                daysAgo);
+    }
+
+    private void contact(int orderId, String status, int daysAgo) {
+        jdbcTemplate.update(
+                "INSERT INTO customer_contact (id_device, id_technician, phone, type,"
+                        + " has_made_contact, last_contact, conversation, device_status)"
+                        + " VALUES (?, ?, '9876543210', 'ligacao', true,"
+                        + " CURRENT_TIMESTAMP - make_interval(days => ?), 'Contato', ?)",
+                orderId,
+                technicianId,
+                daysAgo,
+                status);
+    }
+}

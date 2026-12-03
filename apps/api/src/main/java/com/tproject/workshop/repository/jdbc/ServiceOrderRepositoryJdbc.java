@@ -16,12 +16,18 @@ public interface ServiceOrderRepositoryJdbc {
 
     /**
      * @param search the classified {@code q} ({@link ServiceOrderSearchQuery#NONE} without one)
+     * @param alert canonical {@code ServiceOrderAlertEnum} name, or {@code null}
+     * @param readyDays threshold of the {@code READY_AWAITING_PICKUP} alert
+     * @param noContactDays threshold of the {@code WITHOUT_CONTACT} alert
      */
     Page<ServiceOrderSummaryResponse> list(
             ServiceOrderQuery query,
             ServiceOrderSearchQuery search,
             String orderByField,
-            String orderByDirection);
+            String orderByDirection,
+            String alert,
+            int readyDays,
+            int noContactDays);
 
     List<AccessoriesResponse.Item> searchAccessories(String queryKey, int limit);
 

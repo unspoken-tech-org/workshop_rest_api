@@ -61,6 +61,15 @@ class DeviceStatisticsControllerIT extends AbstractIntegrationTest {
             assertThat(body.getInt(status + ".lastMonth")).as(status).isZero();
         }
         assertThat(body.getList("last_viewed_devices")).isEmpty();
+        // Operational alerts are exclusive to GET /v1/service-orders/statistics.
+        assertThat(
+                        given().spec(getAuthenticatedSpec())
+                                .get(BASE_PATH)
+                                .then()
+                                .statusCode(HttpStatus.OK.value())
+                                .extract()
+                                .asString())
+                .doesNotContain("operationalAlerts");
     }
 
     @Test

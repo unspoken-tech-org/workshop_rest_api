@@ -1,7 +1,9 @@
 package com.tproject.workshop.dto.deviceStatistics;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tproject.workshop.dto.device.DeviceTableDto;
+import com.tproject.workshop.dto.serviceorder.OperationalAlertsResponse;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 
@@ -61,4 +63,29 @@ public record DeviceStatisticsOutputDtoRecord(
                         example =
                                 "[{\"deviceId\":101,\"customerName\":\"John Doe\",\"status\":\"EM_ANDAMENTO\"}]")
                 @JsonProperty("last_viewed_devices")
-                List<DeviceTableDto> lastViewedDevices) {}
+                List<DeviceTableDto> lastViewedDevices,
+        @Schema(
+                        description =
+                                "Operational alerts and repair cycle; only on"
+                                        + " GET /v1/service-orders/statistics")
+                @JsonProperty("operationalAlerts")
+                @JsonInclude(JsonInclude.Include.NON_NULL)
+                OperationalAlertsResponse operationalAlerts) {
+
+    /** Same statistics with the operational alerts; used only by the service order dashboard. */
+    public DeviceStatisticsOutputDtoRecord withOperationalAlerts(OperationalAlertsResponse alerts) {
+        return new DeviceStatisticsOutputDtoRecord(
+                novo,
+                emAndamento,
+                aguardando,
+                entregue,
+                pronto,
+                descartado,
+                revisao,
+                urgente,
+                aprovado,
+                naoAprovado,
+                lastViewedDevices,
+                alerts);
+    }
+}

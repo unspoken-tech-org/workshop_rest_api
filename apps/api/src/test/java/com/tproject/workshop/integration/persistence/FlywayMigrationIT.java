@@ -299,6 +299,18 @@ class FlywayMigrationIT extends AbstractIntegrationTest {
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
+    @Test
+    void shouldCreateDeviceHistoryStatusIndexWhenMigratingThroughV23() {
+        recreateIsolatedSchema();
+        configureFlyway("22").migrate();
+        seedBaselineRowsInIsolatedSchema();
+
+        configureFlyway(MigrationVersion.LATEST.getVersion()).migrate();
+
+        assertThat(indexDefinition("ix_device_history_device_field_date"))
+                .contains("CREATE INDEX", "(id_device, field_name, history_date DESC)");
+    }
+
     private boolean isNullable(String columnName) {
         return "YES"
                 .equals(

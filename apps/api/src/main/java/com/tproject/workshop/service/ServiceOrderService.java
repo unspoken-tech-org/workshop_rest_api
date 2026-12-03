@@ -67,7 +67,11 @@ public class ServiceOrderService {
     }
 
     public DeviceStatisticsOutputDtoRecord statistics() {
-        return statisticsService.getDeviceStatistics();
+        DeviceStatisticsOutputDtoRecord statistics = statisticsService.getDeviceStatistics();
+        if (statistics == null) {
+            return null;
+        }
+        return statistics.withOperationalAlerts(queries.operationalAlerts());
     }
 
     public AccessoriesResponse accessories(String q, Integer typeId) {
