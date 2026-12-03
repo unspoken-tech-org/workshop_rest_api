@@ -77,6 +77,34 @@ class ServiceOrderNotificationIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void shouldSendCreatedNotificationAndRecordOwnerlessContact_whenOrderHasNoTechnician() {
+        Map<String, Object> body = newOrderBody();
+        body.remove("technicianId");
+        body.put("notifyCustomer", true);
+
+        int orderId = post(body).getInt("id");
+
+        List<Map<String, Object>> contacts = awaitContacts(orderId, 1);
+        assertThat(provider.sentTo(mainPhone))
+                .containsExactly(
+                        new RecordingWhatsAppNotificationProvider.SentMessage(
+                                mainPhone,
+                                "Olá Notifica Cliente, recebemos a OS #" + orderId + "."));
+        Map<String, Object> contact = contacts.get(0);
+        assertThat(contact)
+                .containsEntry("automated", true)
+                .containsEntry("delivery_status", "SENT")
+                .containsEntry("type", "mensagem")
+                .containsEntry("phone", mainPhone)
+                .containsEntry("phone_id", mainPhoneId);
+        assertThat(contact.get("id_technician")).isNull();
+        JsonPath detail = get(orderId);
+        assertThat(detail.getBoolean("customerContacts[0].automated")).isTrue();
+        assertThat((Object) detail.get("customerContacts[0].technicianId")).isNull();
+        assertThat((Object) detail.get("customerContacts[0].technicianName")).isNull();
+    }
+
+    @Test
     void shouldNotNotify_whenNotifyCustomerIsAbsent() throws InterruptedException {
         int orderId = post(newOrderBody()).getInt("id");
 

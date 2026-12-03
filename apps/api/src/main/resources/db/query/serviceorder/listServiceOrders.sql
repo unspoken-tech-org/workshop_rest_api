@@ -63,7 +63,8 @@ WHERE (COALESCE(array_length(:STATUS::text[], 1), 0) = 0 OR o.device_status = AN
            AND COALESCE(
                    (SELECT MAX(cc.last_contact)
                     FROM customer_contact cc
-                    WHERE cc.id_device = o.id),
+                    WHERE cc.id_device = o.id
+                      AND cc.delivery_status <> 'FAILED'),
                    o.entry_date)
                < CURRENT_TIMESTAMP - make_interval(days => :NO_CONTACT_DAYS::int)))
   AND (:ORDER_ID::int IS NULL OR o.id = :ORDER_ID::int)

@@ -41,15 +41,16 @@ public class AutomatedContactService {
     /** What will be sent and recorded; {@code phoneNumber} is null when the customer has none. */
     public record Draft(
             int orderId,
-            int technicianId,
+            Integer technicianId,
             Integer phoneId,
             String phoneNumber,
             String text,
             DeviceStatusEnum deviceStatus) {}
 
     /**
-     * Empty when nothing must be sent: unknown order, disabled template or no technician to own the
-     * contact ({@code customer_contact.id_technician} is mandatory).
+     * Empty when nothing must be sent: unknown order, disabled template or no rendered text. The
+     * technician is optional: orders created without one still notify, recording the contact
+     * without an owner ({@code customer_contact.id_technician} is nullable since V25).
      */
     @Transactional(readOnly = true)
     public Optional<Draft> prepare(
@@ -66,14 +67,7 @@ public class AutomatedContactService {
                     orderId);
             return Optional.empty();
         }
-        Optional<Integer> technicianId = technicianOf(order.get());
-        if (technicianId.isEmpty()) {
-            log.warn(
-                    "WhatsApp notification {} skipped for order {}: no technician to own the contact",
-                    key,
-                    orderId);
-            return Optional.empty();
-        }
+        Integer technicianId = technicianOf(order.get()).orElse(null);
         Optional<String> text =
                 Optional.ofNullable(customMessage)
                         .map(String::trim)
@@ -86,7 +80,7 @@ public class AutomatedContactService {
         return Optional.of(
                 new Draft(
                         orderId,
-                        technicianId.get(),
+                        technicianId,
                         phone.map(p -> p.getPhone().getIdCellphone()).orElse(null),
                         phone.map(p -> p.getPhone().getNumber()).orElse(null),
                         text.get(),

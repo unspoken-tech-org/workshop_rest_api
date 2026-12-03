@@ -111,7 +111,7 @@ public class CustomerContactService {
                     "Apenas contatos com envio automático falho podem ser marcados como enviados manualmente");
         }
         serviceOrderCommands.ensureOpenForContact(contact.getDeviceId());
-        TechnicianResponseDto technician = technicianService.findByIdDto(contact.getTechnicianId());
+        String technicianName = technicianNameOf(contact.getTechnicianId());
 
         contact.setDeliveryStatus(ContactDeliveryStatus.MANUAL);
         contact.setAutomated(false);
@@ -124,7 +124,12 @@ public class CustomerContactService {
                 saved,
                 saved.getDeviceStatus());
 
-        return toDto(saved, technician.name());
+        return toDto(saved, technicianName);
+    }
+
+    /** Automated contacts of orders without a technician have no owner to show. */
+    private String technicianNameOf(Integer technicianId) {
+        return technicianId != null ? technicianService.findByIdDto(technicianId).name() : null;
     }
 
     /**
