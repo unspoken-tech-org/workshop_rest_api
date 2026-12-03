@@ -346,6 +346,10 @@ class FlywayMigrationIT extends AbstractIntegrationTest {
                 .isEqualTo(NotificationTemplateKey.SERVICE_ORDER_CREATED.defaultBody());
         assertThat(templateBody("SERVICE_ORDER_READY"))
                 .isEqualTo(NotificationTemplateKey.SERVICE_ORDER_READY.defaultBody());
+        // Automations start disabled: the user opts in before any message is sent.
+        assertThat(templateEnabled("SERVICE_ORDER_CREATED")).isFalse();
+        assertThat(templateEnabled("SERVICE_ORDER_READY")).isFalse();
+        assertThat(columnDefault("notification_templates", "enabled")).isEqualTo("false");
 
         Map<String, Object> legacyContact =
                 jdbcTemplate.queryForMap(
@@ -374,6 +378,26 @@ class FlywayMigrationIT extends AbstractIntegrationTest {
                 "SELECT body FROM " + TEST_SCHEMA + ".notification_templates WHERE \"key\" = ?",
                 String.class,
                 key);
+    }
+
+    private boolean templateEnabled(String key) {
+        return Boolean.TRUE.equals(
+                jdbcTemplate.queryForObject(
+                        "SELECT enabled FROM "
+                                + TEST_SCHEMA
+                                + ".notification_templates WHERE \"key\" = ?",
+                        Boolean.class,
+                        key));
+    }
+
+    private String columnDefault(String tableName, String columnName) {
+        return jdbcTemplate.queryForObject(
+                "SELECT column_default FROM information_schema.columns"
+                        + " WHERE table_schema = ? AND table_name = ? AND column_name = ?",
+                String.class,
+                TEST_SCHEMA,
+                tableName,
+                columnName);
     }
 
     private boolean isNullable(String columnName) {
