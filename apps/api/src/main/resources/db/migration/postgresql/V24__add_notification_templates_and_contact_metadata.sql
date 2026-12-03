@@ -3,7 +3,8 @@
 -- 100% aditivo: nenhuma coluna existente muda de tipo, nome ou obrigatoriedade.
 --
 -- 1. notification_templates: texto editável por chave, com toggle (enabled) e texto padrão
---    preservado no código (NotificationTemplateKey). Os seeds abaixo são os textos padrão.
+--    preservado no código (NotificationTemplateKey). Os seeds abaixo são os textos padrão e
+--    nascem DESABILITADOS: nenhuma mensagem automática é enviada até o usuário habilitar.
 -- 2. customer_contact: vínculo opcional ao telefone cadastrado (phone_id), indicação de
 --    contato automatizado e status de envio. Contatos legados ficam MANUAL/automated = false
 --    e sem vínculo (phone_id nulo), o que a API lê como "Telefone principal".
@@ -13,7 +14,7 @@
 CREATE TABLE notification_templates (
     "key"      varchar(64) NOT NULL,
     body       text        NOT NULL,
-    enabled    boolean     NOT NULL DEFAULT true,
+    enabled    boolean     NOT NULL DEFAULT false,
     updated_at timestamp   NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT notification_templates_pkey PRIMARY KEY ("key")
 );
@@ -22,10 +23,10 @@ INSERT INTO notification_templates ("key", body, enabled)
 VALUES
     ('SERVICE_ORDER_CREATED',
      'Olá {cliente}, recebemos seu {aparelho} (OS #{os}). Assim que houver novidade, avisaremos por aqui!',
-     true),
+     false),
     ('SERVICE_ORDER_READY',
      'Olá {cliente}, seu {aparelho} (OS #{os}) está pronto para retirada! Valor: {valor}.',
-     true)
+     false)
 ON CONFLICT ("key") DO NOTHING;
 
 -- 2. Metadados do contato ----------------------------------------------------

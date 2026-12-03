@@ -28,8 +28,9 @@ class NotificationTemplateControllerIT extends AbstractIntegrationTest {
         IntegrationFixtures fixtures = new IntegrationFixtures(jdbcTemplate, context);
         fixtures.adminApiKey();
         // The cleaner truncates every table between tests, including the migration seeds.
+        // Templates start disabled (migration default), so each test begins from that state.
         for (NotificationTemplateKey key : NotificationTemplateKey.values()) {
-            fixtures.notificationTemplate(key.name(), key.defaultBody(), true);
+            fixtures.notificationTemplate(key.name(), key.defaultBody(), false);
         }
     }
 
@@ -40,7 +41,7 @@ class NotificationTemplateControllerIT extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("Lists both templates seeded by the migration")
+    @DisplayName("Lists both templates with the migration default (disabled)")
     void shouldListSeededTemplates() {
         JsonPath body =
                 given().spec(getAuthenticatedSpec())
@@ -57,7 +58,7 @@ class NotificationTemplateControllerIT extends AbstractIntegrationTest {
                     .as("seed da migration deve bater com o texto padrão de " + key)
                     .isEqualTo(key.defaultBody());
             assertThat(body.getString("[" + index + "].defaultBody")).isEqualTo(key.defaultBody());
-            assertThat(body.getBoolean("[" + index + "].enabled")).isTrue();
+            assertThat(body.getBoolean("[" + index + "].enabled")).isFalse();
             assertThat(body.getString("[" + index + "].updatedAt")).isNotBlank();
         }
     }
@@ -88,29 +89,29 @@ class NotificationTemplateControllerIT extends AbstractIntegrationTest {
         JsonPath updated =
                 update(
                         CREATED_KEY,
-                        Map.of("body", "Olá {cliente}, seu {aparelho} chegou!", "enabled", false),
+                        Map.of("body", "Olá {cliente}, seu {aparelho} chegou!", "enabled", true),
                         HttpStatus.OK);
 
         assertThat(updated.getString("body")).isEqualTo("Olá {cliente}, seu {aparelho} chegou!");
-        assertThat(updated.getBoolean("enabled")).isFalse();
+        assertThat(updated.getBoolean("enabled")).isTrue();
         assertThat(updated.getString("defaultBody"))
                 .isEqualTo(NotificationTemplateKey.SERVICE_ORDER_CREATED.defaultBody());
 
         JsonPath persisted = find(CREATED_KEY, HttpStatus.OK);
         assertThat(persisted.getString("body")).isEqualTo("Olá {cliente}, seu {aparelho} chegou!");
-        assertThat(persisted.getBoolean("enabled")).isFalse();
+        assertThat(persisted.getBoolean("enabled")).isTrue();
     }
 
     @Test
     @DisplayName("Restores the default body keeping the toggle")
     void shouldRestoreDefaultBody() {
-        update(CREATED_KEY, Map.of("body", "texto personalizado", "enabled", false), HttpStatus.OK);
+        update(CREATED_KEY, Map.of("body", "texto personalizado", "enabled", true), HttpStatus.OK);
 
         JsonPath restored = update(CREATED_KEY, Map.of("restoreDefault", true), HttpStatus.OK);
 
         assertThat(restored.getString("body"))
                 .isEqualTo(NotificationTemplateKey.SERVICE_ORDER_CREATED.defaultBody());
-        assertThat(restored.getBoolean("enabled")).isFalse();
+        assertThat(restored.getBoolean("enabled")).isTrue();
     }
 
     @Test
