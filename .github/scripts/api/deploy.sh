@@ -283,7 +283,14 @@ mv "${DEPLOY_DIR}/.tmp/${COMPOSE_FILE}" "${COMPOSE_FILE}"
 # Restart the services. waha entra junto com a API: o primeiro deploy deste Compose
 # precisa subi-lo, e a cada deploy ele confirma o hash da chave. O pareamento do
 # WhatsApp fica no volume waha_sessions, então recriar o container não pede QR.
-WAHA_API_KEY_HASH="sha512:$(sha512sum config/secrets/waha_api_key | cut -d' ' -f1)" \
+# O hash também fica no .env (600): um `docker compose up` posterior (manual ou do
+# rollback) interpola o mesmo valor em vez de subir o WAHA com chave vazia.
+# production.yml usa ${WAHA_API_KEY_HASH:-}, então um .env antigo sem a linha segue válido.
+WAHA_API_KEY_HASH="sha512:$(sha512sum config/secrets/waha_api_key | cut -d' ' -f1)"
+sed -i '/^WAHA_API_KEY_HASH=/d' .env
+printf 'WAHA_API_KEY_HASH=%s\n' "${WAHA_API_KEY_HASH}" >> .env
+chmod 600 .env
+WAHA_API_KEY_HASH="${WAHA_API_KEY_HASH}" \
   docker compose -f "${COMPOSE_FILE}" up -d --remove-orphans workshop_spring_app waha
 
 # A recreated workshop-db loses the runtime-only workshop-db-metrics network that

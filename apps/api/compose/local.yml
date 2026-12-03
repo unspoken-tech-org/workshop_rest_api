@@ -47,7 +47,7 @@ services:
       TZ: America/Sao_Paulo
     ports:
       # Configurável para não brigar com outro processo na 3000.
-      - "${WAHA_PORT:-3000}:3000"
+      - "127.0.0.1:${WAHA_PORT:-3000}:3000"
     volumes:
       # Pareamento sobrevive a `down` (sem --volumes) e a recriações do container.
       - waha_sessions_local:/app/.sessions
