@@ -4,6 +4,7 @@ import com.tproject.workshop.dto.contact.CustomerContactInputDto;
 import com.tproject.workshop.dto.contact.CustomerContactOutputDto;
 import com.tproject.workshop.dto.technician.TechnicianResponseDto;
 import com.tproject.workshop.enums.ContactChannel;
+import com.tproject.workshop.enums.ContactDeliveryStatus;
 import com.tproject.workshop.enums.DeviceStatusEnum;
 import com.tproject.workshop.events.observability.ObservabilityEventCatalog;
 import com.tproject.workshop.events.observability.ObservabilityEventContract;
@@ -11,6 +12,7 @@ import com.tproject.workshop.events.observability.ObservabilityEventRecorder;
 import com.tproject.workshop.exception.BadRequestException;
 import com.tproject.workshop.exception.NotFoundException;
 import com.tproject.workshop.model.CustomerContact;
+import com.tproject.workshop.model.Phone;
 import com.tproject.workshop.repository.CustomerContactRepository;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -41,11 +43,15 @@ public class CustomerContactService {
         TechnicianResponseDto technician = technicianService.findByIdDto(contact.technicianId());
         DeviceStatusEnum status = contact.deviceStatus();
         Optional<ContactChannel> channel = ContactChannel.fromNullable(contact.contactType());
-        validatePhoneIfNeeded(channel.orElse(null), contact.phoneNumber());
+        Phone linkedPhone = resolveLinkedPhone(contact.phoneId());
+        String phoneNumber = linkedPhone != null ? linkedPhone.getNumber() : contact.phoneNumber();
+        validatePhoneIfNeeded(channel.orElse(null), phoneNumber);
         serviceOrderCommands.ensureOpenForContact(contact.deviceId());
 
         CustomerContact newContact = new CustomerContact();
-        mapContactFields(newContact, contact, channel.orElse(null), status);
+        newContact.setAutomated(false);
+        newContact.setDeliveryStatus(ContactDeliveryStatus.MANUAL);
+        mapContactFields(newContact, contact, phoneNumber, channel.orElse(null), status);
         CustomerContact saved = customerContactRepository.save(newContact);
         updateDeviceStatusIfLatestContact(saved);
         recordContact(
@@ -68,13 +74,15 @@ public class CustomerContactService {
         TechnicianResponseDto technician = technicianService.findByIdDto(contact.technicianId());
         DeviceStatusEnum status = contact.deviceStatus();
         Optional<ContactChannel> channel = ContactChannel.fromNullable(contact.contactType());
-        validatePhoneIfNeeded(channel.orElse(null), contact.phoneNumber());
+        Phone linkedPhone = resolveLinkedPhone(contact.phoneId());
+        String phoneNumber = linkedPhone != null ? linkedPhone.getNumber() : contact.phoneNumber();
+        validatePhoneIfNeeded(channel.orElse(null), phoneNumber);
         serviceOrderCommands.ensureOpenForContact(existingContact.getDeviceId());
         if (existingContact.getDeviceId() != contact.deviceId()) {
             serviceOrderCommands.ensureOpenForContact(contact.deviceId());
         }
 
-        mapContactFields(existingContact, contact, channel.orElse(null), status);
+        mapContactFields(existingContact, contact, phoneNumber, channel.orElse(null), status);
         CustomerContact saved = customerContactRepository.save(existingContact);
         if (previousStatus != status) {
             updateDeviceStatusIfLatestContact(saved);
@@ -133,6 +141,7 @@ public class CustomerContactService {
     private void mapContactFields(
             CustomerContact contact,
             CustomerContactInputDto dto,
+            String phoneNumber,
             ContactChannel channel,
             DeviceStatusEnum status) {
         contact.setDeviceId(dto.deviceId());
@@ -140,9 +149,18 @@ public class CustomerContactService {
         contact.setHasMadeContact(dto.contactStatus());
         contact.setConversation(dto.message());
         contact.setType(channel != null ? channel.wireValue() : null);
-        contact.setPhone(dto.phoneNumber());
+        contact.setPhone(phoneNumber);
+        contact.setPhoneId(dto.phoneId());
         contact.setLastContact(parseContactDate(dto.contactDate()));
         contact.setDeviceStatus(status);
+    }
+
+    /**
+     * The link is optional and, when informed, replaces the free-text number: the registered phone
+     * is the source of truth for what was used and for the label shown on the service order.
+     */
+    private Phone resolveLinkedPhone(Integer phoneId) {
+        return phoneId != null ? phoneService.findById(phoneId) : null;
     }
 
     private Timestamp parseContactDate(String rawDate) {

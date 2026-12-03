@@ -1,5 +1,6 @@
 package com.tproject.workshop.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -7,7 +8,9 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 import com.tproject.workshop.dto.contact.CustomerContactInputDto;
+import com.tproject.workshop.dto.contact.CustomerContactOutputDto;
 import com.tproject.workshop.dto.technician.TechnicianResponseDto;
+import com.tproject.workshop.enums.ContactDeliveryStatus;
 import com.tproject.workshop.enums.DeviceStatusEnum;
 import com.tproject.workshop.events.observability.ObservabilityEventRecorder;
 import com.tproject.workshop.exception.BadRequestException;
@@ -15,6 +18,7 @@ import com.tproject.workshop.exception.NotFoundException;
 import com.tproject.workshop.exception.ServiceOrderConflictException;
 import com.tproject.workshop.integration.support.TestClock;
 import com.tproject.workshop.model.CustomerContact;
+import com.tproject.workshop.model.Phone;
 import com.tproject.workshop.repository.CustomerContactRepository;
 import com.tproject.workshop.support.fixtures.CustomerContactTestBuilder;
 import java.sql.Timestamp;
@@ -24,6 +28,7 @@ import java.util.Optional;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
@@ -187,8 +192,8 @@ class CustomerContactServiceTest {
                         "teste",
                         true,
                         DeviceStatusEnum.EM_ANDAMENTO,
-                        "2025-08-31T19:55:13Z");
-
+                        "2025-08-31T19:55:13Z",
+                        null);
         var saved = customerContactService.save(dto);
 
         Timestamp expectedTimestamp =
@@ -211,7 +216,8 @@ class CustomerContactServiceTest {
                         "teste",
                         true,
                         DeviceStatusEnum.EM_ANDAMENTO,
-                        "2025-08-31T19:55:13");
+                        "2025-08-31T19:55:13",
+                        null);
 
         assertThatThrownBy(() -> customerContactService.save(dto))
                 .isInstanceOf(BadRequestException.class);
@@ -229,11 +235,76 @@ class CustomerContactServiceTest {
                         "teste",
                         true,
                         DeviceStatusEnum.EM_ANDAMENTO,
-                        "2025-08-31T19:55:13");
+                        "2025-08-31T19:55:13",
+                        null);
 
         assertThatThrownBy(() -> customerContactService.save(dto))
                 .isInstanceOf(BadRequestException.class);
         verify(customerContactRepository, never()).save(any());
+    }
+
+    @Test
+    void save_shouldLinkRegisteredPhone_whenPhoneIdIsInformed() {
+        stubSaveAndTechnician();
+        when(phoneService.findById(12)).thenReturn(phone(12, "44987654321"));
+
+        CustomerContactOutputDto saved =
+                customerContactService.save(inputWithPhoneId(12, "mensagem", null));
+
+        assertThat(saved.phone()).isEqualTo("44987654321");
+        verify(phoneService).findByNumber("44987654321");
+    }
+
+    @Test
+    void save_shouldPreferLinkedPhoneNumber_whenNumberAndPhoneIdAreInformed() {
+        stubSaveAndTechnician();
+        when(phoneService.findById(12)).thenReturn(phone(12, "44987654321"));
+
+        CustomerContactOutputDto saved =
+                customerContactService.save(inputWithPhoneId(12, "mensagem", "11999998888"));
+
+        assertThat(saved.phone()).isEqualTo("44987654321");
+    }
+
+    @Test
+    void save_shouldStoreManualDeliveryMetadata_forTechnicianContacts() {
+        stubSaveAndTechnician();
+
+        customerContactService.save(input("em_andamento", "2026-06-03T10:00:00"));
+
+        ArgumentCaptor<CustomerContact> captor = ArgumentCaptor.forClass(CustomerContact.class);
+        verify(customerContactRepository).save(captor.capture());
+        assertThat(captor.getValue().isAutomated()).isFalse();
+        assertThat(captor.getValue().getDeliveryStatus()).isEqualTo(ContactDeliveryStatus.MANUAL);
+    }
+
+    @Test
+    void save_shouldThrowNotFound_whenLinkedPhoneDoesNotExist() {
+        stubTechnician();
+        when(phoneService.findById(99))
+                .thenThrow(new NotFoundException("O telefone informado não está cadastrado"));
+
+        assertThatThrownBy(() ->
+                        customerContactService.save(inputWithPhoneId(99, "pessoalmente", null)))
+                .isInstanceOf(NotFoundException.class)
+                .hasMessage("O telefone informado não está cadastrado");
+        verify(customerContactRepository, never()).save(any());
+    }
+
+    @Test
+    void update_shouldPreserveAutomatedDeliveryMetadata_whenEditing() {
+        stubSaveAndTechnician();
+        CustomerContact contact = contactWithId(7, DeviceStatusEnum.EM_ANDAMENTO);
+        contact.setAutomated(true);
+        contact.setDeliveryStatus(ContactDeliveryStatus.FAILED);
+        when(customerContactRepository.findById(7)).thenReturn(Optional.of(contact));
+
+        customerContactService.update(7, input("pronto", "2026-06-03T10:00:00"));
+
+        ArgumentCaptor<CustomerContact> captor = ArgumentCaptor.forClass(CustomerContact.class);
+        verify(customerContactRepository).save(captor.capture());
+        assertThat(captor.getValue().isAutomated()).isTrue();
+        assertThat(captor.getValue().getDeliveryStatus()).isEqualTo(ContactDeliveryStatus.FAILED);
     }
 
     private static CustomerContactInputDto input(String deviceStatus, String contactDate) {
@@ -245,7 +316,26 @@ class CustomerContactServiceTest {
                 "teste",
                 true,
                 DeviceStatusEnum.fromString(deviceStatus),
-                contactDate);
+                contactDate,
+                null);
+    }
+
+    private static CustomerContactInputDto inputWithPhoneId(
+            Integer phoneId, String channel, String phoneNumber) {
+        return new CustomerContactInputDto(
+                DEVICE_ID,
+                channel,
+                2,
+                phoneNumber,
+                "teste",
+                true,
+                DeviceStatusEnum.EM_ANDAMENTO,
+                "2026-06-03T10:00:00",
+                phoneId);
+    }
+
+    private static Phone phone(int id, String number) {
+        return Phone.builder().idCellphone(id).number(number).build();
     }
 
     private static CustomerContact contactWithId(int id, DeviceStatusEnum status) {
