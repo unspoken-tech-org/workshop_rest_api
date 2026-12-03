@@ -1,6 +1,7 @@
 package com.tproject.workshop.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.tproject.workshop.enums.ContactDeliveryStatus;
 import com.tproject.workshop.enums.DeviceStatusEnum;
 import jakarta.persistence.*;
 import java.sql.Timestamp;
@@ -30,6 +31,18 @@ public class CustomerContact {
 
     @Column(name = "phone")
     private String phone;
+
+    /** Registered phone used in the contact; null on legacy rows without an explicit link. */
+    @Column(name = "phone_id")
+    private Integer phoneId;
+
+    /** True when the contact was sent by an automatic notification instead of a technician. */
+    @Column(name = "automated", nullable = false)
+    private boolean automated;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "delivery_status", nullable = false)
+    private ContactDeliveryStatus deliveryStatus = ContactDeliveryStatus.MANUAL;
 
     @Column(name = "type", nullable = false)
     private String type;

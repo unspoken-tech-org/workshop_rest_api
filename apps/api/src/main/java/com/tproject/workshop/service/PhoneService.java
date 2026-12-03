@@ -18,4 +18,11 @@ public class PhoneService {
                 .findByNumber(number)
                 .orElseThrow(() -> new NotFoundException("O número informado não está cadastrado"));
     }
+
+    public Phone findById(int id) {
+        return cellphoneRepository
+                .findById(id)
+                .orElseThrow(
+                        () -> new NotFoundException("O telefone informado não está cadastrado"));
+    }
 }
