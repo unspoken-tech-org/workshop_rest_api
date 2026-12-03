@@ -24,6 +24,32 @@ class WhatsAppNotificationConfigTest {
     }
 
     @Test
+    void shouldUseNoopSessionGateway_whenNotificationsAreDisabled() {
+        var properties =
+                new WhatsAppNotificationProperties(
+                        false,
+                        "waha",
+                        new WhatsAppNotificationProperties.Waha(
+                                "http://waha", null, null, null, null));
+
+        assertThat(config.whatsAppSessionGateway(properties, RestClient.builder()))
+                .isInstanceOf(NoopWhatsAppSessionGateway.class);
+    }
+
+    @Test
+    void shouldUseWahaSessionGateway_whenEnabledWithWaha() {
+        var properties =
+                new WhatsAppNotificationProperties(
+                        true,
+                        "waha",
+                        new WhatsAppNotificationProperties.Waha(
+                                "http://waha", null, "key", null, null));
+
+        assertThat(config.whatsAppSessionGateway(properties, RestClient.builder()))
+                .isInstanceOf(WahaSessionClient.class);
+    }
+
+    @Test
     void shouldUseWahaProvider_whenEnabledWithWaha() {
         var properties =
                 new WhatsAppNotificationProperties(
