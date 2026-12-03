@@ -63,7 +63,10 @@ public class ServiceOrderRepositoryJdbcImpl implements ServiceOrderRepositoryJdb
             ServiceOrderQuery query,
             ServiceOrderSearchQuery search,
             String orderByField,
-            String orderByDirection) {
+            String orderByDirection,
+            String alert,
+            int readyDays,
+            int noContactDays) {
         MapSqlParameterSource params =
                 new MapSqlParameterSource()
                         .addValue("STATUS", UtilsSql.toLiteralArray(query.status()))
@@ -77,6 +80,9 @@ public class ServiceOrderRepositoryJdbcImpl implements ServiceOrderRepositoryJdb
                                 toSqlDate(query.initialEntryDate()),
                                 Types.DATE)
                         .addValue("FINAL_ENTRY_DATE", toSqlDate(query.finalEntryDate()), Types.DATE)
+                        .addValue("ALERT", alert, Types.VARCHAR)
+                        .addValue("READY_DAYS", readyDays, Types.INTEGER)
+                        .addValue("NO_CONTACT_DAYS", noContactDays, Types.INTEGER)
                         .addValue("ORDER_ID", search.orderId(), Types.INTEGER)
                         .addValue("CUSTOMER_DEVICE_ID", search.customerDeviceId(), Types.INTEGER)
                         .addValue("PHONE_SUFFIX", search.phoneSuffix(), Types.VARCHAR)

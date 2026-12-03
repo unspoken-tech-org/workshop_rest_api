@@ -5,6 +5,15 @@ app:
   request:
     max-body-size: 1MB
 
+# Alertas operacionais (GET /v1/service-orders/statistics e filtro ?alert=).
+# Limiares em dias, configuráveis por ambiente sem alterar a imagem.
+workshop:
+  service-order:
+    alerts:
+      ready-days: ${WORKSHOP_ALERTS_READY_DAYS:7}
+      no-contact-days: ${WORKSHOP_ALERTS_NO_CONTACT_DAYS:5}
+      discard-notice-days: ${WORKSHOP_ALERTS_DISCARD_NOTICE_DAYS:180}
+
 spring:
   application:
     name: ${OTEL_SERVICE_NAME:workshop-api}

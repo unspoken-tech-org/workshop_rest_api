@@ -302,6 +302,18 @@ class FlywayMigrationIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void shouldCreateDeviceHistoryStatusIndexWhenMigratingThroughV23() {
+        recreateIsolatedSchema();
+        configureFlyway("22").migrate();
+        seedBaselineRowsInIsolatedSchema();
+
+        configureFlyway(MigrationVersion.LATEST.getVersion()).migrate();
+
+        assertThat(indexDefinition("ix_device_history_device_field_date"))
+                .contains("CREATE INDEX", "(id_device, field_name, history_date DESC)");
+    }
+
+    @Test
     void shouldSeedNotificationTemplatesAndContactMetadataWhenMigratingThroughV24() {
         recreateIsolatedSchema();
         configureFlyway("22").migrate();

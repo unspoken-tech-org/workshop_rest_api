@@ -1,6 +1,7 @@
 package com.tproject.workshop.dto.serviceorder;
 
 import com.tproject.workshop.validation.PageBounds;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -17,7 +18,13 @@ public record ServiceOrderQuery(
         LocalDate finalEntryDate,
         Integer page,
         Integer size,
-        String sort) {
+        String sort,
+        @Schema(
+                        description =
+                                "Operational alert filter (same thresholds as"
+                                        + " GET /v1/service-orders/statistics)",
+                        allowableValues = {"READY_AWAITING_PICKUP", "WITHOUT_CONTACT"})
+                String alert) {
 
     public ServiceOrderQuery {
         status = status == null ? List.of() : status;
@@ -26,5 +33,6 @@ public record ServiceOrderQuery(
         page = PageBounds.normalizePage(page);
         size = PageBounds.normalizeSize(size);
         q = q == null || q.isBlank() ? null : q.trim();
+        alert = alert == null || alert.isBlank() ? null : alert.trim();
     }
 }
