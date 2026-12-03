@@ -1,0 +1,42 @@
+package com.tproject.workshop.notification.whatsapp;
+
+import java.util.Optional;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.web.client.RestClient;
+
+/** Chooses the WhatsApp provider from {@code workshop.notifications.whatsapp.provider}. */
+@Slf4j
+@Configuration
+public class WhatsAppNotificationConfig {
+
+    @Bean
+    WhatsAppNotificationProvider whatsAppNotificationProvider(
+            WhatsAppNotificationProperties properties, RestClient.Builder restClientBuilder) {
+        if (!properties.usesWaha()) {
+            log.info(
+                    "Automatic WhatsApp notifications disabled (enabled={}, provider={})",
+                    properties.enabled(),
+                    properties.provider());
+            return new NoopWhatsAppNotificationProvider();
+        }
+        WhatsAppNotificationProperties.Waha waha = properties.waha();
+        if (waha.baseUrl() == null || waha.baseUrl().isBlank()) {
+            throw new IllegalStateException(
+                    "workshop.notifications.whatsapp.waha.base-url is required for provider waha");
+        }
+        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(waha.connectTimeout());
+        requestFactory.setReadTimeout(waha.readTimeout());
+        RestClient.Builder builder =
+                restClientBuilder.clone().baseUrl(waha.baseUrl()).requestFactory(requestFactory);
+        Optional.ofNullable(waha.apiKey())
+                .filter(key -> !key.isBlank())
+                .ifPresent(key -> builder.defaultHeader("X-Api-Key", key));
+        log.info(
+                "Automatic WhatsApp notifications enabled through WAHA session {}", waha.session());
+        return new WahaWhatsAppNotificationProvider(builder.build(), waha.session());
+    }
+}

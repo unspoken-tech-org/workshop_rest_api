@@ -25,4 +25,9 @@ public class CustomerContactControllerImpl implements CustomerContactController 
     public CustomerContactOutputDto update(int id, @Valid CustomerContactInputDto contact) {
         return customerContactService.update(id, contact);
     }
+
+    @Override
+    public CustomerContactOutputDto markSentManually(int id) {
+        return customerContactService.markSentManually(id);
+    }
 }

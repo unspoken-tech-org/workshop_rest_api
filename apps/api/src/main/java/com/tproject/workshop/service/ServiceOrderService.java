@@ -5,10 +5,13 @@ import com.tproject.workshop.dto.serviceorder.AccessoriesResponse;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderCreateRequest;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderQuery;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderResponse;
+import com.tproject.workshop.dto.serviceorder.ServiceOrderStatusRequest;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderSummaryResponse;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderUpdateRequest;
 import com.tproject.workshop.enums.DeviceStatusEnum;
+import com.tproject.workshop.enums.NotificationTemplateKey;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 
@@ -16,6 +19,7 @@ import org.springframework.stereotype.Service;
  * {@code /v1/service-orders}: runs the command (its own transaction) and then reads the committed
  * order, like the legacy {@link DeviceService} facade.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ServiceOrderService {
@@ -23,9 +27,19 @@ public class ServiceOrderService {
     private final ServiceOrderCommands commands;
     private final ServiceOrderQueries queries;
     private final DeviceStatisticsService statisticsService;
+    private final ServiceOrderNotificationService notificationService;
 
     public ServiceOrderResponse open(ServiceOrderCreateRequest request) {
-        return withWarnings(commands.open(request));
+        ServiceOrderCommands.WriteResult result = commands.open(request);
+        if (request.shouldNotifyCustomer()) {
+            dispatch(
+                    new ServiceOrderNotificationService.Notification(
+                            NotificationTemplateKey.SERVICE_ORDER_CREATED,
+                            result.orderId(),
+                            request.notifyPhoneId(),
+                            null));
+        }
+        return withWarnings(result);
     }
 
     public ServiceOrderResponse find(int orderId) {
@@ -48,7 +62,20 @@ public class ServiceOrderService {
     }
 
     public ServiceOrderResponse changeStatus(int orderId, DeviceStatusEnum status) {
-        commands.changeStatus(orderId, status, "status");
+        return changeStatus(orderId, new ServiceOrderStatusRequest(status));
+    }
+
+    /** Status change; reaching PRONTO may notify the customer after the commit (8.5). */
+    public ServiceOrderResponse changeStatus(int orderId, ServiceOrderStatusRequest request) {
+        commands.changeStatus(orderId, request.status(), "status");
+        if (request.status() == DeviceStatusEnum.PRONTO && request.shouldNotifyCustomer()) {
+            dispatch(
+                    new ServiceOrderNotificationService.Notification(
+                            NotificationTemplateKey.SERVICE_ORDER_READY,
+                            orderId,
+                            request.notifyPhoneId(),
+                            request.customMessage()));
+        }
         return find(orderId);
     }
 
@@ -72,6 +99,22 @@ public class ServiceOrderService {
 
     public AccessoriesResponse accessories(String q, Integer typeId) {
         return queries.accessories(q, typeId);
+    }
+
+    /**
+     * The command already committed: a rejected async task (or any other failure here) is logged
+     * and must never fail the request.
+     */
+    private void dispatch(ServiceOrderNotificationService.Notification notification) {
+        try {
+            notificationService.notifyCustomerAsync(notification);
+        } catch (RuntimeException e) {
+            log.error(
+                    "WhatsApp notification {} for order {} could not be scheduled",
+                    notification.key(),
+                    notification.orderId(),
+                    e);
+        }
     }
 
     private ServiceOrderResponse withWarnings(ServiceOrderCommands.WriteResult result) {

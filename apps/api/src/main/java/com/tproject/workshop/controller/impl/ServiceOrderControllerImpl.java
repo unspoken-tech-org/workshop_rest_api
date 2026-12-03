@@ -60,7 +60,7 @@ public class ServiceOrderControllerImpl implements ServiceOrderController {
 
     @Override
     public ServiceOrderResponse changeStatus(int id, ServiceOrderStatusRequest request) {
-        return service.changeStatus(id, request.status());
+        return service.changeStatus(id, request);
     }
 
     @Override
