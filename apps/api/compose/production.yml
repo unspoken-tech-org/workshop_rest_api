@@ -64,6 +64,73 @@ services:
         max-file: "3"
         compress: "true"
 
+  # WAHA Core (WhatsApp HTTP API) no engine NOWEB, sem Chromium: ~400 MB em repouso.
+  # Só a API fala com ele, pela rede interna: nenhuma porta é publicada e o dashboard
+  # e o Swagger ficam desligados. O pareamento do WhatsApp é o único estado que
+  # importa e vive no volume waha_sessions (/app/.sessions), então recriar o
+  # container (deploy, troca de chave) não pede QR de novo.
+  waha:
+    container_name: workshop-waha
+    labels:
+      workshop.env: "production"
+    # Versão + digest: a imagem só muda quando este arquivo muda (o `up` usa a
+    # imagem local). Para atualizar, troque a versão e o digest pela tag `noweb`.
+    image: devlikeapro/waha:noweb-2026.11.1@sha256:64aa714ae0c25441e2e94f2bcc91ad2174656c5598d7861be4052c9fe5b53022
+    restart: unless-stopped
+    environment:
+      # Hash sha512 da chave, nunca a chave em claro: o inspect deste container é
+      # lido pelo coletor de containers da borda. O cliente (a API) envia a chave
+      # em X-Api-Key e o WAHA compara o hash; a chave em claro chega à API como
+      # segredo de arquivo (configtree). O deploy calcula este valor da mesma
+      # chave e o exporta só na invocação do Compose.
+      WHATSAPP_API_KEY: ${WAHA_API_KEY_HASH:-}
+      WHATSAPP_DEFAULT_ENGINE: NOWEB
+      # Começa a sessão no boot: cria no primeiro deploy e retoma o pareamento
+      # salvo depois de um restart. Com o dashboard desligado o QR sai da API, no
+      # servidor e sem a chave na linha de comando:
+      #   docker exec -i workshop-waha sh -c 'read -r k; curl -fsS -o /tmp/qr.png \
+      #     -H "X-Api-Key: $k" "http://localhost:3000/api/default/auth/qr?format=image"' \
+      #     < config/secrets/waha_api_key
+      #   docker cp workshop-waha:/tmp/qr.png ./waha-qr.png
+      WHATSAPP_START_SESSION: ${WAHA_SESSION:-default}
+      WAHA_PRINT_QR: "False"
+      # Nada de dashboard/Swagger: são credenciais geradas a mais num container
+      # interno que ninguém acessa pela web.
+      WAHA_DASHBOARD_ENABLED: "false"
+      WHATSAPP_SWAGGER_ENABLED: "false"
+      # Mesmo formato JSON do log da API, lido pelo coletor de logs da borda.
+      WAHA_LOG_FORMAT: JSON
+      TZ: America/Sao_Paulo
+    expose:
+      - "3000"
+    volumes:
+      - waha_sessions:/app/.sessions
+    healthcheck:
+      # /ping é a única rota sem a API key (/health responde 401 com chave definida)
+      # e o curl faz parte da imagem. Só prova o processo e o disco: não depende do
+      # WhatsApp, então uma queda do serviço não trava o deploy da API.
+      test: [ "CMD-SHELL", "curl -fsS http://localhost:3000/ping > /dev/null || exit 1" ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    networks:
+      - workshop-network
+    # O stop precisa fechar o socket do WhatsApp antes do SIGKILL.
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits:
+          # ~410 MB com a sessão ativa; o limite segura o crescimento do Node.
+          memory: 1024M
+          pids: 256
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+        compress: "true"
+
   workshop_spring_app:
     container_name: workshop-api
     labels:
@@ -100,12 +167,24 @@ services:
       # desliga o agent inteiro. Variáveis OTEL_* têm precedência sobre javaagent.properties.
       OTEL_JAVAAGENT_ENABLED: ${OTEL_JAVAAGENT_ENABLED:-true}
       OTEL_TRACES_EXPORTER: ${OTEL_TRACES_EXPORTER:-otlp}
+      # Notificações automáticas por WhatsApp via WAHA (serviço `waha`, nesta rede).
+      # A chave não entra aqui: chega como segredo de arquivo (configtree), como a
+      # senha do banco, porque o inspect deste container é coletado pela borda.
+      # Sem override, os defaults ligam o envio; exportar
+      # WHATSAPP_NOTIFICATIONS_ENABLED=false antes do `up` desliga sem trocar a imagem.
+      WHATSAPP_NOTIFICATIONS_ENABLED: ${WHATSAPP_NOTIFICATIONS_ENABLED:-true}
+      WHATSAPP_PROVIDER: ${WHATSAPP_PROVIDER:-waha}
+      WAHA_BASE_URL: http://waha:3000
+      WAHA_SESSION: ${WAHA_SESSION:-default}
       TZ: America/Sao_Paulo
     secrets:
       - source: db_password
         target: SPRING_DATASOURCE_PASSWORD
       - source: api_scrape_password_hash
         target: OBSERVABILITY_SCRAPE_PASSWORD_HASH
+      # /run/secrets/WAHA_API_KEY entra pelo configtree, como os dois acima.
+      - source: waha_api_key
+        target: WAHA_API_KEY
     volumes:
       - ./config/keys:/app/config/keys:ro
     healthcheck:
@@ -146,6 +225,9 @@ services:
 
 volumes:
   db_data:
+  # Pareamento do WhatsApp (credenciais da sessão NOWEB). Sobrevive a recriações
+  # do container e à troca da imagem; perdê-lo exige escanear o QR de novo.
+  waha_sessions:
 
 secrets:
   db_password:
@@ -154,6 +236,9 @@ secrets:
     file: ./config/secrets/pgbackrest-repo1.conf
   api_scrape_password_hash:
     file: ./config/observability/scrape_password_hash
+  # Chave em claro que a API envia ao WAHA em X-Api-Key; o WAHA guarda só o hash.
+  waha_api_key:
+    file: ./config/secrets/waha_api_key
 
 networks:
   workshop-network:

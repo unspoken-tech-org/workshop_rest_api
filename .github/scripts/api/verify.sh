@@ -95,6 +95,16 @@ if [ "${STATUS}" != "healthy" ]; then
   exit 1
 fi
 
+# WAHA sustenta as notificações automáticas de WhatsApp: com ele fora, a API grava
+# cada envio como FAILED. Exit 1, como o PostgreSQL: a API segue servindo e não há
+# rollback (só o canário da API, exit 42, reverte a imagem).
+WAHA_HEALTH=$(docker inspect --format='{{json .State.Health.Status}}' workshop-waha 2>/dev/null | tr -d '"') || true
+echo "WAHA health: ${WAHA_HEALTH:-unknown}"
+if [ "${WAHA_HEALTH}" != "healthy" ]; then
+  echo "ERROR: WAHA container is not healthy" >&2
+  exit 1
+fi
+
 echo "=== FINAL CONTAINERS STATUS ==="
 docker compose -f docker-compose-production.yml ps
 
