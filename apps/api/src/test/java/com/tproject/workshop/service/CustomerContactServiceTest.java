@@ -362,6 +362,7 @@ class CustomerContactServiceTest {
     void markSentManually_shouldTurnFailedAutomaticContactIntoManual() {
         stubSaveAndTechnician();
         CustomerContact failed = contactWithId(9, DeviceStatusEnum.PRONTO);
+        failed.setTechnicianId(2);
         failed.setAutomated(true);
         failed.setDeliveryStatus(ContactDeliveryStatus.FAILED);
         failed.setType("mensagem");
@@ -380,6 +381,25 @@ class CustomerContactServiceTest {
         assertThat(result.conversation()).isEqualTo("Seu aparelho está pronto");
         verify(serviceOrderCommands, never())
                 .applyContactStatus(anyInt(), any(DeviceStatusEnum.class));
+    }
+
+    @Test
+    void markSentManually_shouldNotLookUpTechnician_whenContactHasNoOwner() {
+        stubSave();
+        CustomerContact failed = contactWithId(9, DeviceStatusEnum.PRONTO);
+        failed.setTechnicianId(null);
+        failed.setAutomated(true);
+        failed.setDeliveryStatus(ContactDeliveryStatus.FAILED);
+        failed.setType("mensagem");
+        failed.setConversation("Recebemos sua OS");
+        when(customerContactRepository.findById(9)).thenReturn(Optional.of(failed));
+
+        CustomerContactOutputDto result = customerContactService.markSentManually(9);
+
+        assertThat(failed.getDeliveryStatus()).isEqualTo(ContactDeliveryStatus.MANUAL);
+        assertThat(result.technicianId()).isNull();
+        assertThat(result.technicianName()).isNull();
+        verifyNoInteractions(technicianService);
     }
 
     @Test

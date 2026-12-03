@@ -45,10 +45,14 @@ ready_awaiting_pickup AS (
           < CURRENT_TIMESTAMP - make_interval(days => :READY_DAYS::int)
 ),
 without_contact AS (
+    -- Failed automatic attempts never reached the customer: only non-FAILED contacts count.
     SELECT o.id,
            o.device_status,
            COALESCE(
-               (SELECT MAX(cc.last_contact) FROM customer_contact cc WHERE cc.id_device = o.id),
+               (SELECT MAX(cc.last_contact)
+                FROM customer_contact cc
+                WHERE cc.id_device = o.id
+                  AND cc.delivery_status <> 'FAILED'),
                o.entry_date) AS last_contact_at
     FROM devices o
     WHERE o.device_status IN ('AGUARDANDO', 'NAO_APROVADO')

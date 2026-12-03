@@ -100,6 +100,21 @@ class ServiceOrderStatisticsIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("A FAILED attempt alone does not count as contact for the without-contact alert")
+    void shouldKeepWithoutContact_whenTheOnlyAttemptFailed() {
+        int waiting = order("AGUARDANDO", 10);
+        contact(waiting, "AGUARDANDO", 1, "FAILED");
+        int notApproved = order("NAO_APROVADO", 10);
+        contact(notApproved, "NAO_APROVADO", 1, "FAILED");
+
+        JsonPath body = statistics();
+
+        assertThat(body.getLong("operationalAlerts.withoutContactCount")).isEqualTo(2);
+        assertThat(body.getLong("operationalAlerts.withoutContactWaitingCount")).isEqualTo(1);
+        assertThat(body.getLong("operationalAlerts.withoutContactNotApprovedCount")).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("Averages the repair cycle discounting AGUARDANDO in the last 90 days")
     void shouldAverageRepairCycleDiscountingWaitingTime() {
         // 10 days from entry to PRONTO, 2 of them in AGUARDANDO -> 8 days.
@@ -182,14 +197,22 @@ class ServiceOrderStatisticsIT extends AbstractIntegrationTest {
     }
 
     private void contact(int orderId, String status, int daysAgo) {
+        contact(orderId, status, daysAgo, "MANUAL");
+    }
+
+    private void contact(int orderId, String status, int daysAgo, String deliveryStatus) {
         jdbcTemplate.update(
                 "INSERT INTO customer_contact (id_device, id_technician, phone, type,"
-                        + " has_made_contact, last_contact, conversation, device_status)"
-                        + " VALUES (?, ?, '9876543210', 'ligacao', true,"
-                        + " CURRENT_TIMESTAMP - make_interval(days => ?), 'Contato', ?)",
+                        + " has_made_contact, last_contact, conversation, device_status, automated,"
+                        + " delivery_status)"
+                        + " VALUES (?, ?, '9876543210', 'ligacao', ?,"
+                        + " CURRENT_TIMESTAMP - make_interval(days => ?), 'Contato', ?, ?, ?)",
                 orderId,
                 technicianId,
+                "SENT".equals(deliveryStatus),
                 daysAgo,
-                status);
+                status,
+                !"MANUAL".equals(deliveryStatus),
+                deliveryStatus);
     }
 }

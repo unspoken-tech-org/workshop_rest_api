@@ -169,13 +169,40 @@ class AutomatedContactServiceTest {
     }
 
     @Test
-    void shouldSkip_whenNoTechnicianCanOwnTheContact() {
+    void shouldPrepareOwnerlessDraft_whenOrderAndLatestContactHaveNoTechnician() {
         stubOrder(null);
         when(notificationTemplateService.isEnabled(READY)).thenReturn(true);
+        when(notificationTemplateService.renderForOrder(READY, ORDER_ID))
+                .thenReturn(Optional.of("Pronto!"));
         when(customerContactRepository.findFirstByDeviceIdOrderByLastContactDescIdDesc(ORDER_ID))
                 .thenReturn(Optional.empty());
+        when(customerPhoneRepository.findByCustomerIdCustomerAndIsMainTrue(CUSTOMER_ID))
+                .thenReturn(Optional.of(phone(7, "11987654321", true)));
 
-        assertThat(service.prepare(READY, ORDER_ID, null, null)).isEmpty();
+        assertThat(service.prepare(READY, ORDER_ID, null, null))
+                .contains(
+                        new AutomatedContactService.Draft(
+                                ORDER_ID,
+                                null,
+                                7,
+                                "11987654321",
+                                "Pronto!",
+                                DeviceStatusEnum.PRONTO));
+    }
+
+    @Test
+    void shouldRecordOwnerlessContact_whenOrderHasNoTechnician() {
+        when(customerContactRepository.save(any(CustomerContact.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        AutomatedContactService.Draft draft =
+                new AutomatedContactService.Draft(
+                        ORDER_ID, null, null, null, "Pronto!", DeviceStatusEnum.PRONTO);
+
+        CustomerContact contact = service.record(draft, ContactDeliveryStatus.FAILED);
+
+        assertThat(contact.getTechnicianId()).isNull();
+        assertThat(contact.isAutomated()).isTrue();
+        assertThat(contact.getDeliveryStatus()).isEqualTo(ContactDeliveryStatus.FAILED);
     }
 
     @Test

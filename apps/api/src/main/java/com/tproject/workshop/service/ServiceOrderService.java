@@ -2,6 +2,7 @@ package com.tproject.workshop.service;
 
 import com.tproject.workshop.dto.deviceStatistics.DeviceStatisticsOutputDtoRecord;
 import com.tproject.workshop.dto.serviceorder.AccessoriesResponse;
+import com.tproject.workshop.dto.serviceorder.OperationalAlertsResponse;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderCreateRequest;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderQuery;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderResponse;
@@ -98,7 +99,20 @@ public class ServiceOrderService {
         if (statistics == null) {
             return null;
         }
-        return statistics.withOperationalAlerts(queries.operationalAlerts());
+        return statistics.withOperationalAlerts(loadOperationalAlerts());
+    }
+
+    /**
+     * A failure in the operational alerts must not drop the whole Home: the counters are optional,
+     * the remaining statistics are still returned.
+     */
+    private OperationalAlertsResponse loadOperationalAlerts() {
+        try {
+            return queries.operationalAlerts();
+        } catch (RuntimeException e) {
+            log.error("Operational alerts could not be loaded; returning the Home without them", e);
+            return null;
+        }
     }
 
     public AccessoriesResponse accessories(String q, Integer typeId) {

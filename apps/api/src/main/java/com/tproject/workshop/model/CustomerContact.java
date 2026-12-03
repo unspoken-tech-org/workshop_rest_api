@@ -26,8 +26,9 @@ public class CustomerContact {
     @Column(name = "id_device", nullable = false)
     private int deviceId;
 
-    @Column(name = "id_technician", nullable = false)
-    private int technicianId;
+    /** Null on automated contacts of orders without a technician (see V25). */
+    @Column(name = "id_technician")
+    private Integer technicianId;
 
     @Column(name = "phone")
     private String phone;
