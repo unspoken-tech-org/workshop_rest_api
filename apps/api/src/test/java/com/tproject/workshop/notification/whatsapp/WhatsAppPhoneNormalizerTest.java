@@ -24,6 +24,17 @@ class WhatsAppPhoneNormalizerTest {
     }
 
     @ParameterizedTest
+    @CsvSource({
+        "11987654321, 5511987654321",
+        "(11) 98765-4321, 5511987654321",
+        "5511987654321, 5511987654321",
+        "+55 11 98765-4321, 5511987654321"
+    })
+    void shouldReturnCanonicalDigits_whenNumberIsValid(String number, String canonicalDigits) {
+        assertThat(WhatsAppPhoneNormalizer.toCanonicalDigits(number)).isEqualTo(canonicalDigits);
+    }
+
+    @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = {"123", "98765432", "4411987654321", "119876543210000"})
     void shouldRejectNumber_whenItCannotBeBrazilian(String number) {

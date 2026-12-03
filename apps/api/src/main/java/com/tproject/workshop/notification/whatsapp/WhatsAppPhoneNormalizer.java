@@ -15,13 +15,23 @@ public final class WhatsAppPhoneNormalizer {
      * @throws WhatsAppDeliveryException when the number cannot be a Brazilian phone
      */
     public static String toChatId(String phoneNumber) {
+        return toCanonicalDigits(phoneNumber) + CHAT_SUFFIX;
+    }
+
+    /**
+     * Canonical digits including the 55 country code ({@code 5511987654321}), used to compare
+     * destinations regardless of formatting.
+     *
+     * @throws WhatsAppDeliveryException when the number cannot be a Brazilian phone
+     */
+    public static String toCanonicalDigits(String phoneNumber) {
         String digits = phoneNumber == null ? "" : phoneNumber.replaceAll("\\D", "");
         digits = digits.replaceFirst("^0+", "");
         if (digits.length() == 10 || digits.length() == 11) {
-            return COUNTRY_CODE + digits + CHAT_SUFFIX;
+            return COUNTRY_CODE + digits;
         }
         if ((digits.length() == 12 || digits.length() == 13) && digits.startsWith(COUNTRY_CODE)) {
-            return digits + CHAT_SUFFIX;
+            return digits;
         }
         throw new WhatsAppDeliveryException("Telefone inválido para envio por WhatsApp");
     }

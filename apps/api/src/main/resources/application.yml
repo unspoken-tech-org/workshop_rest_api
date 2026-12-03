@@ -19,6 +19,12 @@ workshop:
     whatsapp:
       enabled: ${WHATSAPP_NOTIFICATIONS_ENABLED:false}
       provider: ${WHATSAPP_PROVIDER:noop}
+      # Trava de segurança para ambiente local/dev, desligada por padrão (vazio). Com
+      # dev-redirect-to preenchido, TODO envio vai para esse número de teste e a allowlist é
+      # ignorada. Sem redirect, uma dev-allowlist não vazia (lista separada por vírgula) bloqueia
+      # envios para qualquer número fora dela. Nunca ativar em PRD.
+      dev-redirect-to: ${WHATSAPP_DEV_REDIRECT_TO:}
+      dev-allowlist: ${WHATSAPP_DEV_ALLOWLIST:}
       # Probe periódico da sessão WAHA (GET /api/sessions): alimenta o gauge
       # workshop_whatsapp_session_up e o evento de mudança de estado. Sem WAHA, fica silencioso.
       session-probe-enabled: ${WHATSAPP_SESSION_PROBE_ENABLED:true}
