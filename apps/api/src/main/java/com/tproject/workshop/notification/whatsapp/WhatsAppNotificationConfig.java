@@ -22,6 +22,25 @@ public class WhatsAppNotificationConfig {
                     properties.provider());
             return new NoopWhatsAppNotificationProvider();
         }
+        log.info(
+                "Automatic WhatsApp notifications enabled through WAHA session {}",
+                properties.waha().session());
+        return new WahaWhatsAppNotificationProvider(
+                wahaRestClient(properties, restClientBuilder), properties.waha().session());
+    }
+
+    @Bean
+    WhatsAppSessionGateway whatsAppSessionGateway(
+            WhatsAppNotificationProperties properties, RestClient.Builder restClientBuilder) {
+        if (!properties.usesWaha()) {
+            return new NoopWhatsAppSessionGateway();
+        }
+        return new WahaSessionClient(
+                wahaRestClient(properties, restClientBuilder), properties.waha().session());
+    }
+
+    private static RestClient wahaRestClient(
+            WhatsAppNotificationProperties properties, RestClient.Builder restClientBuilder) {
         WhatsAppNotificationProperties.Waha waha = properties.waha();
         if (waha.baseUrl() == null || waha.baseUrl().isBlank()) {
             throw new IllegalStateException(
@@ -35,8 +54,6 @@ public class WhatsAppNotificationConfig {
         Optional.ofNullable(waha.apiKey())
                 .filter(key -> !key.isBlank())
                 .ifPresent(key -> builder.defaultHeader("X-Api-Key", key));
-        log.info(
-                "Automatic WhatsApp notifications enabled through WAHA session {}", waha.session());
-        return new WahaWhatsAppNotificationProvider(builder.build(), waha.session());
+        return builder.build();
     }
 }
