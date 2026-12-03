@@ -18,7 +18,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.core.task.TaskRejectedException;
 
 @ExtendWith(MockitoExtension.class)
 class ServiceOrderServiceTest {
@@ -49,9 +48,11 @@ class ServiceOrderServiceTest {
                         new ServiceOrderStatusRequest(DeviceStatusEnum.PRONTO, true, 5, "Oi"));
 
         assertThat(result).isSameAs(response);
-        verify(commands).changeStatus(ORDER_ID, DeviceStatusEnum.PRONTO, "status");
-        verify(notificationService)
-                .notifyCustomerAsync(
+        var inOrder = org.mockito.Mockito.inOrder(commands, notificationService, queries);
+        inOrder.verify(commands).changeStatus(ORDER_ID, DeviceStatusEnum.PRONTO, "status");
+        // WORKS-20: the contact is recorded before the order is read back.
+        inOrder.verify(notificationService)
+                .notifyCustomer(
                         new ServiceOrderNotificationService.Notification(
                                 NotificationTemplateKey.SERVICE_ORDER_READY, ORDER_ID, 5, "Oi"));
     }
@@ -62,7 +63,7 @@ class ServiceOrderServiceTest {
 
         service.changeStatus(ORDER_ID, new ServiceOrderStatusRequest(DeviceStatusEnum.PRONTO));
 
-        verify(notificationService, never()).notifyCustomerAsync(any());
+        verify(notificationService, never()).notifyCustomer(any());
     }
 
     @Test
@@ -73,15 +74,13 @@ class ServiceOrderServiceTest {
                 ORDER_ID,
                 new ServiceOrderStatusRequest(DeviceStatusEnum.EM_ANDAMENTO, true, null, null));
 
-        verify(notificationService, never()).notifyCustomerAsync(any());
+        verify(notificationService, never()).notifyCustomer(any());
     }
 
     @Test
-    void shouldStillAnswer_whenNotificationCannotBeScheduled() {
+    void shouldStillAnswer_whenNotificationFails() {
         ServiceOrderResponse response = stubFind();
-        doThrow(new TaskRejectedException("full"))
-                .when(notificationService)
-                .notifyCustomerAsync(any());
+        doThrow(new IllegalStateException("boom")).when(notificationService).notifyCustomer(any());
 
         assertThat(
                         service.changeStatus(

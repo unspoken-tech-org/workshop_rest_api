@@ -66,11 +66,16 @@ public class ServiceOrderService {
         return changeStatus(orderId, new ServiceOrderStatusRequest(status));
     }
 
-    /** Status change; reaching PRONTO may notify the customer after the commit (8.5). */
+    /**
+     * Status change; reaching PRONTO may notify the customer after the commit (8.5). The READY
+     * notification runs synchronously (bounded by the provider timeouts) so the automated contact
+     * is already recorded when the order is read back: the front reloads the Contacts tab from this
+     * response and an async send used to land after it (WORKS-20).
+     */
     public ServiceOrderResponse changeStatus(int orderId, ServiceOrderStatusRequest request) {
         commands.changeStatus(orderId, request.status(), "status");
         if (request.status() == DeviceStatusEnum.PRONTO && request.shouldNotifyCustomer()) {
-            dispatch(
+            notifyNow(
                     new ServiceOrderNotificationService.Notification(
                             NotificationTemplateKey.SERVICE_ORDER_READY,
                             orderId,
@@ -129,6 +134,19 @@ public class ServiceOrderService {
         } catch (RuntimeException e) {
             log.error(
                     "WhatsApp notification {} for order {} could not be scheduled",
+                    notification.key(),
+                    notification.orderId(),
+                    e);
+        }
+    }
+
+    /** Synchronous variant of {@link #dispatch}; never fails the already committed request. */
+    private void notifyNow(ServiceOrderNotificationService.Notification notification) {
+        try {
+            notificationService.notifyCustomer(notification);
+        } catch (RuntimeException e) {
+            log.error(
+                    "WhatsApp notification {} for order {} could not be processed",
                     notification.key(),
                     notification.orderId(),
                     e);
