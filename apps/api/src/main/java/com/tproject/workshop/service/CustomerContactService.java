@@ -12,8 +12,10 @@ import com.tproject.workshop.events.observability.ObservabilityEventRecorder;
 import com.tproject.workshop.exception.BadRequestException;
 import com.tproject.workshop.exception.NotFoundException;
 import com.tproject.workshop.model.CustomerContact;
+import com.tproject.workshop.model.CustomerPhoneId;
 import com.tproject.workshop.model.Phone;
 import com.tproject.workshop.repository.CustomerContactRepository;
+import com.tproject.workshop.repository.CustomerPhoneRepository;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -35,6 +37,7 @@ public class CustomerContactService {
     private final ServiceOrderCommands serviceOrderCommands;
     private final TechnicianService technicianService;
     private final PhoneService phoneService;
+    private final CustomerPhoneRepository customerPhoneRepository;
     private final ObservabilityEventRecorder eventRecorder;
     private final Clock clock;
 
@@ -43,7 +46,7 @@ public class CustomerContactService {
         TechnicianResponseDto technician = technicianService.findByIdDto(contact.technicianId());
         DeviceStatusEnum status = contact.deviceStatus();
         Optional<ContactChannel> channel = ContactChannel.fromNullable(contact.contactType());
-        Phone linkedPhone = resolveLinkedPhone(contact.phoneId());
+        Phone linkedPhone = resolveLinkedPhone(contact.phoneId(), contact.deviceId());
         String phoneNumber = linkedPhone != null ? linkedPhone.getNumber() : contact.phoneNumber();
         validatePhoneIfNeeded(channel.orElse(null), phoneNumber);
         serviceOrderCommands.ensureOpenForContact(contact.deviceId());
@@ -74,7 +77,7 @@ public class CustomerContactService {
         TechnicianResponseDto technician = technicianService.findByIdDto(contact.technicianId());
         DeviceStatusEnum status = contact.deviceStatus();
         Optional<ContactChannel> channel = ContactChannel.fromNullable(contact.contactType());
-        Phone linkedPhone = resolveLinkedPhone(contact.phoneId());
+        Phone linkedPhone = resolveLinkedPhone(contact.phoneId(), contact.deviceId());
         String phoneNumber = linkedPhone != null ? linkedPhone.getNumber() : contact.phoneNumber();
         validatePhoneIfNeeded(channel.orElse(null), phoneNumber);
         serviceOrderCommands.ensureOpenForContact(existingContact.getDeviceId());
@@ -196,8 +199,26 @@ public class CustomerContactService {
      * The link is optional and, when informed, replaces the free-text number: the registered phone
      * is the source of truth for what was used and for the label shown on the service order.
      */
-    private Phone resolveLinkedPhone(Integer phoneId) {
-        return phoneId != null ? phoneService.findById(phoneId) : null;
+    /**
+     * Unknown phone is 404; the linked phone must belong to the customer of the order (400
+     * otherwise).
+     */
+    private Phone resolveLinkedPhone(Integer phoneId, int orderId) {
+        if (phoneId == null) {
+            return null;
+        }
+        Phone phone = phoneService.findById(phoneId);
+        boolean belongsToCustomer =
+                serviceOrderCommands
+                        .customerIdOf(orderId)
+                        .flatMap(customerId ->
+                                customerPhoneRepository.findById(
+                                        new CustomerPhoneId(customerId, phoneId)))
+                        .isPresent();
+        if (!belongsToCustomer) {
+            throw new BadRequestException("O telefone informado não pertence ao cliente da OS");
+        }
+        return phone;
     }
 
     private Timestamp parseContactDate(String rawDate) {

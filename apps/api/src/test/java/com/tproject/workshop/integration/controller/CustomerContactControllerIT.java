@@ -30,6 +30,7 @@ class CustomerContactControllerIT extends AbstractIntegrationTest {
     private int technicianId;
     private int existingContactId;
     private int phoneId;
+    private int otherCustomerPhoneId;
 
     @BeforeEach
     void seedDevice() {
@@ -37,6 +38,11 @@ class CustomerContactControllerIT extends AbstractIntegrationTest {
         fixtures.adminApiKey();
         int customer = fixtures.customer("Test Customer CContact");
         phoneId = fixtures.customerPhone(customer, CONTACT_PHONE, true, "Telefone Teste");
+        int otherCustomer =
+                fixtures.customer(
+                        "Other Customer CContact", "52998224725", "feminino", "other@example.com");
+        otherCustomerPhoneId =
+                fixtures.customerPhone(otherCustomer, "11955554444", true, "Outro Cliente");
         int defaultTechnician = fixtures.technician("Default Tech", "T001");
         technicianId = fixtures.technician("Contact Test Tech", "T002");
         deviceId =
@@ -248,6 +254,19 @@ class CustomerContactControllerIT extends AbstractIntegrationTest {
         JsonPath body = save(request, HttpStatus.NOT_FOUND);
 
         assertThat(body.getString("detail")).isEqualTo("O telefone informado não está cadastrado");
+        assertThat(countContacts()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("Returns 400 for a phone of another customer")
+    void shouldReturn400_whenLinkedPhoneBelongsToAnotherCustomer() {
+        Map<String, Object> request = validBody();
+        request.put("phoneId", otherCustomerPhoneId);
+
+        JsonPath body = save(request, HttpStatus.BAD_REQUEST);
+
+        assertThat(body.getString("detail"))
+                .isEqualTo("O telefone informado não pertence ao cliente da OS");
         assertThat(countContacts()).isEqualTo(1);
     }
 

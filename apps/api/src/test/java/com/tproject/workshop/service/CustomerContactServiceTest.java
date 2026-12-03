@@ -18,8 +18,11 @@ import com.tproject.workshop.exception.NotFoundException;
 import com.tproject.workshop.exception.ServiceOrderConflictException;
 import com.tproject.workshop.integration.support.TestClock;
 import com.tproject.workshop.model.CustomerContact;
+import com.tproject.workshop.model.CustomerPhone;
+import com.tproject.workshop.model.CustomerPhoneId;
 import com.tproject.workshop.model.Phone;
 import com.tproject.workshop.repository.CustomerContactRepository;
+import com.tproject.workshop.repository.CustomerPhoneRepository;
 import com.tproject.workshop.support.fixtures.CustomerContactTestBuilder;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -44,6 +47,7 @@ class CustomerContactServiceTest {
     @Mock private ServiceOrderCommands serviceOrderCommands;
     @Mock private TechnicianService technicianService;
     @Mock private PhoneService phoneService;
+    @Mock private CustomerPhoneRepository customerPhoneRepository;
     @Mock private ObservabilityEventRecorder eventRecorder;
     @Spy private Clock clock = TestClock.FIXED;
 
@@ -52,6 +56,14 @@ class CustomerContactServiceTest {
     private void stubTechnician() {
         when(technicianService.findByIdDto(anyInt()))
                 .thenReturn(new TechnicianResponseDto(2, "Tecnico", "T002"));
+    }
+
+    private static final int CUSTOMER_ID = 3;
+
+    private void stubPhoneOwnership(int phoneId) {
+        when(serviceOrderCommands.customerIdOf(DEVICE_ID)).thenReturn(Optional.of(CUSTOMER_ID));
+        when(customerPhoneRepository.findById(new CustomerPhoneId(CUSTOMER_ID, phoneId)))
+                .thenReturn(Optional.of(new CustomerPhone()));
     }
 
     private void stubSaveAndTechnician() {
@@ -258,6 +270,7 @@ class CustomerContactServiceTest {
     @Test
     void save_shouldLinkRegisteredPhone_whenPhoneIdIsInformed() {
         stubSaveAndTechnician();
+        stubPhoneOwnership(12);
         when(phoneService.findById(12)).thenReturn(phone(12, "44987654321"));
 
         CustomerContactOutputDto saved =
@@ -270,12 +283,28 @@ class CustomerContactServiceTest {
     @Test
     void save_shouldPreferLinkedPhoneNumber_whenNumberAndPhoneIdAreInformed() {
         stubSaveAndTechnician();
+        stubPhoneOwnership(12);
         when(phoneService.findById(12)).thenReturn(phone(12, "44987654321"));
 
         CustomerContactOutputDto saved =
                 customerContactService.save(inputWithPhoneId(12, "mensagem", "11999998888"));
 
         assertThat(saved.phone()).isEqualTo("44987654321");
+    }
+
+    @Test
+    void save_shouldRejectPhoneOfAnotherCustomer() {
+        stubTechnician();
+        when(serviceOrderCommands.customerIdOf(DEVICE_ID)).thenReturn(Optional.of(CUSTOMER_ID));
+        when(customerPhoneRepository.findById(new CustomerPhoneId(CUSTOMER_ID, 50)))
+                .thenReturn(Optional.empty());
+        when(phoneService.findById(50)).thenReturn(phone(50, "44911112222"));
+
+        assertThatThrownBy(() ->
+                        customerContactService.save(inputWithPhoneId(50, "pessoalmente", null)))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("O telefone informado não pertence ao cliente da OS");
+        verify(customerContactRepository, never()).save(any());
     }
 
     @Test
