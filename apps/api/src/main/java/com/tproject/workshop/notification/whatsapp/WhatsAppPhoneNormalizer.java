@@ -23,7 +23,6 @@ public final class WhatsAppPhoneNormalizer {
         if ((digits.length() == 12 || digits.length() == 13) && digits.startsWith(COUNTRY_CODE)) {
             return digits + CHAT_SUFFIX;
         }
-        throw new WhatsAppDeliveryException(
-                "Telefone inválido para envio por WhatsApp: '" + phoneNumber + "'");
+        throw new WhatsAppDeliveryException("Telefone inválido para envio por WhatsApp");
     }
 }

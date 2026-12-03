@@ -62,7 +62,7 @@ public class WahaSessionClient implements WhatsAppSessionGateway {
             post(START_PATH);
         } catch (RestClientResponseException e) {
             if (e.getStatusCode().value() != 404) {
-                return SessionSnapshot.unavailable();
+                return fallbackOn4xx(e);
             }
             if (!createSession()) {
                 return SessionSnapshot.unavailable();
@@ -102,13 +102,25 @@ public class WahaSessionClient implements WhatsAppSessionGateway {
             post(LOGOUT_PATH);
         } catch (RestClientResponseException e) {
             if (e.getStatusCode().value() != 404) {
-                return SessionSnapshot.unavailable();
+                return fallbackOn4xx(e);
             }
         } catch (RestClientException e) {
             return SessionSnapshot.unavailable();
         }
         stopQuietly();
         return snapshot();
+    }
+
+    /**
+     * A 4xx other than 401/403 (e.g. 409/422 for a session already started or already logged out)
+     * means WAHA is reachable and the session is in some state: report it via snapshot().
+     */
+    private SessionSnapshot fallbackOn4xx(RestClientResponseException e) {
+        int status = e.getStatusCode().value();
+        if (e.getStatusCode().is4xxClientError() && status != 401 && status != 403) {
+            return snapshot();
+        }
+        return SessionSnapshot.unavailable();
     }
 
     private void post(String path) {

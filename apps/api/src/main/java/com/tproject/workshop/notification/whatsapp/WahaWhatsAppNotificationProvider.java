@@ -4,6 +4,7 @@ import java.util.Map;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 
 /**
  * Adapter for WAHA Core (NOWEB engine): {@code POST /api/sendText} with the session, the chat id
@@ -34,12 +35,19 @@ public class WahaWhatsAppNotificationProvider implements WhatsAppNotificationPro
                     .retrieve()
                     .toBodilessEntity();
         } catch (RestClientException e) {
-            throw new WhatsAppDeliveryException("WAHA recusou o envio: " + e.getMessage(), e);
+            throw new WhatsAppDeliveryException("WAHA recusou o envio" + statusOf(e), e);
         }
     }
 
     @Override
     public String name() {
         return WhatsAppNotificationProperties.WAHA;
+    }
+
+    /** Only the HTTP status: the WAHA body may echo the phone number or message (PII). */
+    private static String statusOf(RestClientException e) {
+        return e instanceof RestClientResponseException response
+                ? " (HTTP " + response.getStatusCode().value() + ")"
+                : "";
     }
 }

@@ -208,4 +208,45 @@ class WahaSessionClientTest {
         assertThat(client.logout().status()).isEqualTo(SessionSnapshot.STOPPED);
         server.verify();
     }
+
+    @Test
+    void shouldReadSnapshot_whenStartAnswersConflict() {
+        server.expect(requestTo(BASE_URL + "/api/sessions/" + SESSION + "/start"))
+                .andRespond(withStatus(HttpStatus.CONFLICT));
+        server.expect(requestTo(BASE_URL + "/api/sessions/" + SESSION))
+                .andRespond(
+                        withSuccess(
+                                """
+                                {"name":"oficina","status":"WORKING"}
+                                """,
+                                MediaType.APPLICATION_JSON));
+
+        assertThat(client.start().status()).isEqualTo(SessionSnapshot.WORKING);
+        server.verify();
+    }
+
+    @Test
+    void shouldReportUnavailable_whenStartIsUnauthorized() {
+        server.expect(requestTo(BASE_URL + "/api/sessions/" + SESSION + "/start"))
+                .andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+
+        assertThat(client.start().status()).isEqualTo(SessionSnapshot.UNAVAILABLE);
+        server.verify();
+    }
+
+    @Test
+    void shouldReadSnapshot_whenLogoutAnswersUnprocessable() {
+        server.expect(requestTo(BASE_URL + "/api/sessions/" + SESSION + "/logout"))
+                .andRespond(withStatus(HttpStatus.UNPROCESSABLE_ENTITY));
+        server.expect(requestTo(BASE_URL + "/api/sessions/" + SESSION))
+                .andRespond(
+                        withSuccess(
+                                """
+                                {"name":"oficina","status":"STOPPED"}
+                                """,
+                                MediaType.APPLICATION_JSON));
+
+        assertThat(client.logout().status()).isEqualTo(SessionSnapshot.STOPPED);
+        server.verify();
+    }
 }
