@@ -9,6 +9,8 @@ import com.tproject.workshop.model.CustomerPhone;
 import com.tproject.workshop.model.CustomerPhoneId;
 import com.tproject.workshop.model.ServiceOrder;
 import com.tproject.workshop.model.Technician;
+import com.tproject.workshop.notification.whatsapp.WhatsAppObservability;
+import com.tproject.workshop.notification.whatsapp.WhatsAppObservability.SkipReason;
 import com.tproject.workshop.repository.CustomerContactRepository;
 import com.tproject.workshop.repository.CustomerPhoneRepository;
 import com.tproject.workshop.repository.DeviceRepository;
@@ -36,6 +38,7 @@ public class AutomatedContactService {
     private final CustomerPhoneRepository customerPhoneRepository;
     private final CustomerContactRepository customerContactRepository;
     private final NotificationTemplateService notificationTemplateService;
+    private final WhatsAppObservability observability;
     private final Clock clock;
 
     /** What will be sent and recorded; {@code phoneNumber} is null when the customer has none. */
@@ -57,10 +60,12 @@ public class AutomatedContactService {
             NotificationTemplateKey key, int orderId, Integer phoneId, String customMessage) {
         Optional<ServiceOrder> order = deviceRepository.findById(orderId);
         if (order.isEmpty()) {
+            observability.notificationSkipped(key, SkipReason.ORDER_NOT_FOUND);
             log.warn("WhatsApp notification {} skipped: order {} not found", key, orderId);
             return Optional.empty();
         }
         if (!notificationTemplateService.isEnabled(key)) {
+            observability.notificationSkipped(key, SkipReason.TEMPLATE_DISABLED);
             log.info(
                     "WhatsApp notification {} skipped for order {}: template disabled",
                     key,
@@ -74,6 +79,7 @@ public class AutomatedContactService {
                         .filter(message -> !message.isEmpty())
                         .or(() -> notificationTemplateService.renderForOrder(key, orderId));
         if (text.isEmpty()) {
+            observability.notificationSkipped(key, SkipReason.EMPTY_TEXT);
             return Optional.empty();
         }
         Optional<CustomerPhone> phone = phoneOf(order.get(), phoneId);

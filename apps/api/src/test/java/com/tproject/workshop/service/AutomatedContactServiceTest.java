@@ -17,6 +17,8 @@ import com.tproject.workshop.model.CustomerPhoneId;
 import com.tproject.workshop.model.Phone;
 import com.tproject.workshop.model.ServiceOrder;
 import com.tproject.workshop.model.Technician;
+import com.tproject.workshop.notification.whatsapp.WhatsAppObservability;
+import com.tproject.workshop.notification.whatsapp.WhatsAppObservability.SkipReason;
 import com.tproject.workshop.repository.CustomerContactRepository;
 import com.tproject.workshop.repository.CustomerPhoneRepository;
 import com.tproject.workshop.repository.DeviceRepository;
@@ -44,6 +46,7 @@ class AutomatedContactServiceTest {
     @Mock private CustomerPhoneRepository customerPhoneRepository;
     @Mock private CustomerContactRepository customerContactRepository;
     @Mock private NotificationTemplateService notificationTemplateService;
+    @Mock private WhatsAppObservability observability;
     @Spy private Clock clock = TestClock.FIXED;
 
     @InjectMocks private AutomatedContactService service;
@@ -144,6 +147,26 @@ class AutomatedContactServiceTest {
         when(notificationTemplateService.isEnabled(READY)).thenReturn(false);
 
         assertThat(service.prepare(READY, ORDER_ID, null, "Mensagem")).isEmpty();
+        verify(observability).notificationSkipped(READY, SkipReason.TEMPLATE_DISABLED);
+    }
+
+    @Test
+    void shouldSkipAndReportReason_whenTheOrderDoesNotExist() {
+        when(deviceRepository.findById(ORDER_ID)).thenReturn(Optional.empty());
+
+        assertThat(service.prepare(READY, ORDER_ID, null, null)).isEmpty();
+        verify(observability).notificationSkipped(READY, SkipReason.ORDER_NOT_FOUND);
+    }
+
+    @Test
+    void shouldSkipAndReportReason_whenThereIsNoTextToSend() {
+        stubOrder(technician(2));
+        when(notificationTemplateService.isEnabled(READY)).thenReturn(true);
+        when(notificationTemplateService.renderForOrder(READY, ORDER_ID))
+                .thenReturn(Optional.empty());
+
+        assertThat(service.prepare(READY, ORDER_ID, null, "   ")).isEmpty();
+        verify(observability).notificationSkipped(READY, SkipReason.EMPTY_TEXT);
     }
 
     @Test

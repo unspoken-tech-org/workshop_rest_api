@@ -19,6 +19,9 @@ workshop:
     whatsapp:
       enabled: ${WHATSAPP_NOTIFICATIONS_ENABLED:false}
       provider: ${WHATSAPP_PROVIDER:noop}
+      # Probe periódico da sessão WAHA (GET /api/sessions): alimenta o gauge
+      # workshop_whatsapp_session_up e o evento de mudança de estado. Sem WAHA, fica silencioso.
+      session-probe-enabled: ${WHATSAPP_SESSION_PROBE_ENABLED:true}
       waha:
         base-url: ${WAHA_BASE_URL:}
         session: ${WAHA_SESSION:default}

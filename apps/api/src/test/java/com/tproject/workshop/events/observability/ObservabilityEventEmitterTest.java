@@ -146,6 +146,30 @@ class ObservabilityEventEmitterTest {
     }
 
     @Test
+    void shouldEmitImmediatelyOutsideATransaction_whenTheFactHasNoCommit() {
+        recorder.recordImmediately(
+                ObservabilityEventCatalog.WHATSAPP_SESSION_CHANGED,
+                Map.of("state", "working", "previous", "unknown"));
+
+        assertThat(appender.list).hasSize(1);
+        ILoggingEvent logged = appender.list.getFirst();
+        assertThat(logged.getLevel()).isEqualTo(Level.INFO);
+        assertThat(logged.getFormattedMessage())
+                .contains("event.name=workshop.whatsapp.session.changed")
+                .contains("state=working")
+                .contains("previous=unknown");
+    }
+
+    @Test
+    void shouldDropInvalidEventsImmediatelyWithoutThrowing() {
+        recorder.recordImmediately(
+                ObservabilityEventCatalog.WHATSAPP_SESSION_CHANGED,
+                Map.of("state", "11987654321", "previous", "unknown"));
+
+        assertThat(appender.list).isEmpty();
+    }
+
+    @Test
     void shouldResolveActorRoleFromAuthorities() {
         assertThat(ObservabilityEventRecorder.currentActorRole()).isEqualTo("admin");
 

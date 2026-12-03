@@ -214,6 +214,39 @@ groups:
           description: "O Prometheus não consegue raspar /actuator/prometheus da API de QA há mais de 10 minutos."
           runbook_url: "https://github.com/unspoken-tech-org/workshop_rest_api/blob/main/platform/observability/runbooks/api-indisponivel.md"
 
+  # Notificações automáticas de WhatsApp (WAHA). A API segue servindo com a sessão
+  # caída, mas cada envio vira FAILED e o cliente não é avisado. O gauge só existe
+  # quando o provider é waha (QA/local com noop não alerta); os contadores só nascem
+  # no primeiro evento, então uma série ausente não é falha.
+  - name: workshop-whatsapp
+    interval: 30s
+    rules:
+      - alert: WorkshopWhatsAppSessionDown
+        expr: workshop_whatsapp_session_up{job="workshop/workshop-api"} == 0
+        for: 10m
+        labels:
+          severity: warning
+          owner: platform
+          service: workshop-api
+          environment: production
+        annotations:
+          summary: "Sessão de WhatsApp da API desconectada"
+          description: "O probe da sessão WAHA não a encontra WORKING há mais de 10 minutos: os envios automáticos são gravados como FAILED e o front oferece o fallback manual."
+          runbook_url: "https://github.com/unspoken-tech-org/workshop_rest_api/blob/main/platform/observability/runbooks/whatsapp.md"
+
+      - alert: WorkshopWhatsAppNotificationsFailing
+        expr: sum(increase(workshop_whatsapp_notifications_failed_total{job="workshop/workshop-api"}[15m])) >= 3
+        for: 10m
+        labels:
+          severity: warning
+          owner: platform
+          service: workshop-api
+          environment: production
+        annotations:
+          summary: "Envios automáticos de WhatsApp falhando"
+          description: "A API registrou {{ $value | printf \"%.0f\" }} falhas de envio de WhatsApp nos últimos 15 minutos, de forma contínua há mais de 10 minutos."
+          runbook_url: "https://github.com/unspoken-tech-org/workshop_rest_api/blob/main/platform/observability/runbooks/whatsapp.md"
+
   # Gateway Caddy: PRD pelo Collector de borda (job workshop/caddy-gateway), QA pelo
   # Prometheus (workshop/caddy-gateway-qa). Gateway fora para o cliente já aparece na
   # sonda pública (WorkshopApiProductionDown); estes cobrem a visão interna.

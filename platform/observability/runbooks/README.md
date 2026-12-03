@@ -41,6 +41,7 @@ Inibições:
 | Runbook | Alertas |
 |---|---|
 | [API indisponível](api-indisponivel.md) | `WorkshopApiProductionDown`, `WorkshopApiProductionProbeAbsent`, `WorkshopApiScrapeFailing`, `WorkshopApiMetricsAbsent`, `WorkshopApiContainerAbsent`, `WorkshopContainerRestarting`, `WorkshopApiErrorBudgetBurnFast`, `WorkshopApiErrorBudgetBurnSlow`, `WorkshopApiQaScrapeFailing` |
+| [WhatsApp (WAHA)](whatsapp.md) | `WorkshopWhatsAppSessionDown`, `WorkshopWhatsAppNotificationsFailing` |
 | [Gateway (Caddy)](gateway.md) | `WorkshopGatewayScrapeFailing`, `WorkshopGatewayMetricsAbsent`, `WorkshopGatewayUpstreamErrors`, `WorkshopGatewayQaScrapeFailing` |
 | [Alta latência](alta-latencia.md) | `WorkshopApiProductionSlow`, `WorkshopApiLatencyBudgetBurnFast`, `WorkshopApiLatencyBudgetBurnSlow` |
 | [PostgreSQL](postgresql.md) | `WorkshopPostgresDown`, `WorkshopPostgresMetricsAbsent`, `WorkshopDbContainerAbsent`, `WorkshopPostgresConnectionsHigh`, `WorkshopPostgresDeadlocks` |

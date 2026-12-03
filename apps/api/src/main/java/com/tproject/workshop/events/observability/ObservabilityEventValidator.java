@@ -85,6 +85,18 @@ public final class ObservabilityEventValidator {
                     Map.entry("scope", Set.of("single", "all_by_client")),
                     Map.entry("backup.type", Set.of("full", "diff")),
                     Map.entry("duration.band", Set.of("lt_1m", "1m_10m", "10m_60m", "gt_60m")),
+                    Map.entry(
+                            "notification.template",
+                            Set.of("service_order_created", "service_order_ready", "unknown")),
+                    Map.entry("delivery.origin", Set.of("template", "custom")),
+                    Map.entry("provider", Set.of("waha", "noop", "other")),
+                    Map.entry(
+                            "failure.class",
+                            Set.of("missing_phone", "delivery_rejected", "unexpected")),
+                    Map.entry(
+                            "reason", Set.of("order_not_found", "template_disabled", "empty_text")),
+                    Map.entry("state", whatsAppSessionStates()),
+                    Map.entry("previous", whatsAppSessionStates()),
                     Map.entry("deploy.service", Set.of("api", "gateway", "observability")),
                     Map.entry("deploy.environment", Set.of("qa", "production")),
                     Map.entry(
@@ -203,5 +215,16 @@ public final class ObservabilityEventValidator {
 
     private static Set<String> valueBands() {
         return Set.of("zero", "low", "medium", "high");
+    }
+
+    private static Set<String> whatsAppSessionStates() {
+        return Set.of(
+                "working",
+                "scan_qr_code",
+                "starting",
+                "failed",
+                "stopped",
+                "unavailable",
+                "unknown");
     }
 }

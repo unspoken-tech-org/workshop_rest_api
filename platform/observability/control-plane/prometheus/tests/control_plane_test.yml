@@ -2018,3 +2018,52 @@ tests:
         alertname: WorkshopGatewayUpstreamErrors
       - eval_time: 14m
         alertname: WorkshopGatewayUpstreamErrors
+
+  # Sessão WAHA caída: a API segue servindo, então o alerta é aviso e espera 10
+  # minutos (o probe roda a cada 60 s e um restart do container não deve alarmar).
+  - name: sessão de WhatsApp desconectada alerta após o for e volta ao normal
+    interval: 1m
+    input_series:
+      - series: 'workshop_whatsapp_session_up{job="workshop/workshop-api"}'
+        values: '1x3 0x30 1x30'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: WorkshopWhatsAppSessionDown
+      - eval_time: 14m
+        alertname: WorkshopWhatsAppSessionDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              owner: platform
+              service: workshop-api
+              environment: production
+              job: workshop/workshop-api
+            exp_annotations:
+              summary: "Sessão de WhatsApp da API desconectada"
+              description: "O probe da sessão WAHA não a encontra WORKING há mais de 10 minutos: os envios automáticos são gravados como FAILED e o front oferece o fallback manual."
+              runbook_url: "https://github.com/unspoken-tech-org/workshop_rest_api/blob/main/platform/observability/runbooks/whatsapp.md"
+      - eval_time: 45m
+        alertname: WorkshopWhatsAppSessionDown
+
+  # O contador nasce no primeiro evento (sem série zerada): o first sample entra no
+  # increase e o alerta só sustenta depois do for.
+  - name: falhas de envio de WhatsApp alertam após o for
+    interval: 1m
+    input_series:
+      - series: 'workshop_whatsapp_notifications_failed_total{job="workshop/workshop-api",template="service_order_ready",origin="template",provider="waha",failure_class="delivery_rejected"}'
+        values: '0x3 1+1x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: WorkshopWhatsAppNotificationsFailing
+      - eval_time: 16m
+        alertname: WorkshopWhatsAppNotificationsFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              owner: platform
+              service: workshop-api
+              environment: production
+            exp_annotations:
+              summary: "Envios automáticos de WhatsApp falhando"
+              description: "A API registrou 13 falhas de envio de WhatsApp nos últimos 15 minutos, de forma contínua há mais de 10 minutos."
+              runbook_url: "https://github.com/unspoken-tech-org/workshop_rest_api/blob/main/platform/observability/runbooks/whatsapp.md"

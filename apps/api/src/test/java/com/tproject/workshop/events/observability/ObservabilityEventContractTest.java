@@ -12,7 +12,7 @@ class ObservabilityEventContractTest {
 
     @Test
     void shouldExposeStableVersionOneCatalog() {
-        assertThat(ObservabilityEventCatalog.all()).hasSize(19);
+        assertThat(ObservabilityEventCatalog.all()).hasSize(23);
         assertThat(ObservabilityEventCatalog.all())
                 .allSatisfy(contract -> {
                     assertThat(contract.version())
@@ -208,5 +208,141 @@ class ObservabilityEventContractTest {
                     .as("event %s", name)
                     .isInstanceOf(IllegalArgumentException.class);
         }
+    }
+
+    @Test
+    void shouldExposeWhatsAppContracts() {
+        assertThat(ObservabilityEventCatalog.WHATSAPP_NOTIFICATION_SENT.severity())
+                .isEqualTo(EventSeverity.INFO);
+        assertThat(ObservabilityEventCatalog.WHATSAPP_NOTIFICATION_FAILED.severity())
+                .isEqualTo(EventSeverity.WARN);
+        assertThat(ObservabilityEventCatalog.WHATSAPP_NOTIFICATION_SKIPPED.severity())
+                .isEqualTo(EventSeverity.INFO);
+        assertThat(ObservabilityEventCatalog.WHATSAPP_SESSION_CHANGED.severity())
+                .isEqualTo(EventSeverity.INFO);
+
+        assertThat(ObservabilityEventCatalog.require("workshop.whatsapp.notification.sent"))
+                .isSameAs(ObservabilityEventCatalog.WHATSAPP_NOTIFICATION_SENT);
+        assertThat(ObservabilityEventCatalog.require("workshop.whatsapp.notification.failed"))
+                .isSameAs(ObservabilityEventCatalog.WHATSAPP_NOTIFICATION_FAILED);
+        assertThat(ObservabilityEventCatalog.require("workshop.whatsapp.notification.skipped"))
+                .isSameAs(ObservabilityEventCatalog.WHATSAPP_NOTIFICATION_SKIPPED);
+        assertThat(ObservabilityEventCatalog.require("workshop.whatsapp.session.changed"))
+                .isSameAs(ObservabilityEventCatalog.WHATSAPP_SESSION_CHANGED);
+    }
+
+    @Test
+    void shouldValidateWhatsAppEventsAgainstClosedVocabulary() {
+        assertThat(
+                        ObservabilityEvent.of(
+                                        "workshop.whatsapp.notification.sent",
+                                        Instant.now(),
+                                        Map.of(
+                                                "notification.template",
+                                                "service_order_ready",
+                                                "delivery.origin",
+                                                "template",
+                                                "provider",
+                                                "waha"))
+                                .attributes())
+                .containsEntry("notification.template", "service_order_ready");
+
+        assertThat(
+                        ObservabilityEvent.of(
+                                        "workshop.whatsapp.notification.failed",
+                                        Instant.now(),
+                                        Map.of(
+                                                "notification.template",
+                                                "service_order_created",
+                                                "delivery.origin",
+                                                "custom",
+                                                "failure.class",
+                                                "delivery_rejected",
+                                                "provider",
+                                                "noop"))
+                                .attributes())
+                .containsEntry("failure.class", "delivery_rejected");
+
+        assertThat(
+                        ObservabilityEvent.of(
+                                        "workshop.whatsapp.notification.skipped",
+                                        Instant.now(),
+                                        Map.of(
+                                                "notification.template",
+                                                "service_order_ready",
+                                                "reason",
+                                                "template_disabled"))
+                                .attributes())
+                .containsEntry("reason", "template_disabled");
+
+        assertThat(
+                        ObservabilityEvent.of(
+                                        "workshop.whatsapp.session.changed",
+                                        Instant.now(),
+                                        Map.of(
+                                                "state",
+                                                "WORKING",
+                                                "previous",
+                                                "SCAN_QR_CODE",
+                                                "provider",
+                                                "waha"))
+                                .attributes())
+                .containsEntry("state", "WORKING");
+    }
+
+    @Test
+    void shouldRejectWhatsAppValuesOutsideTheClosedVocabulary() {
+        assertThatThrownBy(() ->
+                        ObservabilityEvent.of(
+                                "workshop.whatsapp.notification.sent",
+                                Instant.now(),
+                                Map.of(
+                                        "notification.template", "11987654321",
+                                        "delivery.origin", "template")))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        assertThatThrownBy(() ->
+                        ObservabilityEvent.of(
+                                "workshop.whatsapp.notification.failed",
+                                Instant.now(),
+                                Map.of(
+                                        "notification.template",
+                                        "service_order_ready",
+                                        "delivery.origin",
+                                        "template",
+                                        "failure.class",
+                                        "WAHA recusou o envio: 11987654321")))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        assertThatThrownBy(() ->
+                        ObservabilityEvent.of(
+                                "workshop.whatsapp.notification.skipped",
+                                Instant.now(),
+                                Map.of(
+                                        "notification.template",
+                                        "service_order_ready",
+                                        "reason",
+                                        "customer_name")))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        assertThatThrownBy(() ->
+                        ObservabilityEvent.of(
+                                "workshop.whatsapp.session.changed",
+                                Instant.now(),
+                                Map.of("state", "CONNECTED", "previous", "WORKING")))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        assertThatThrownBy(() ->
+                        ObservabilityEvent.of(
+                                "workshop.whatsapp.notification.sent",
+                                Instant.now(),
+                                Map.of(
+                                        "notification.template",
+                                        "service_order_ready",
+                                        "delivery.origin",
+                                        "template",
+                                        "provider",
+                                        "5511987654321")))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 }
