@@ -54,4 +54,10 @@ public record CustomerContactInputDto(
                         description = "Date and time when the contact happened",
                         example = "2025-08-31T19:55:13Z")
                 @NotNull(message = "A data do contato é obrigatória")
-                String contactDate) {}
+                String contactDate,
+        @Schema(
+                        description =
+                                "Optional id of a registered phone used in the contact; when informed "
+                                        + "the API stores its number and the label shown on the service order",
+                        example = "12")
+                Integer phoneId) {}
