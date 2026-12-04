@@ -307,6 +307,28 @@ class NotificationTemplateServiceTest {
     }
 
     @Test
+    void renderForOrder_shouldDeduplicateAccessoriesKeepingFirstOccurrence() throws Exception {
+        when(notificationTemplateRepository.findById(KEY))
+                .thenReturn(Optional.of(template(KEY, "Acessórios: {acessorios}", true)));
+        when(serviceOrderQueries.findOrderOrThrow(ORDER_ID, Duration.ZERO))
+                .thenReturn(
+                        orderWith(
+                                "Não liga",
+                                "Troca da placa principal",
+                                "2027-03-12",
+                                """
+                                [{"id": 1, "name": "carregador"}, {"id": 2, "name": " carregador "}, {"id": 3, "name": "carregador"}]
+                                """,
+                                "500.00"));
+
+        Optional<String> rendered =
+                notificationTemplateService.renderForOrder(
+                        NotificationTemplateKey.SERVICE_ORDER_CREATED, ORDER_ID);
+
+        assertThat(rendered).hasValue("Acessórios: carregador");
+    }
+
+    @Test
     void renderForOrder_shouldReturnEmpty_whenTemplateIsDisabled() {
         when(notificationTemplateRepository.findById(KEY))
                 .thenReturn(Optional.of(template(KEY, "Olá {cliente}", false)));

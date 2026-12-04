@@ -164,6 +164,7 @@ public class NotificationTemplateService {
                                         && accessory.name() != null
                                         && !accessory.name().isBlank())
                         .map(accessory -> accessory.name().trim())
+                        .distinct()
                         .toList();
         if (names.isEmpty()) {
             return "nenhum acessório";

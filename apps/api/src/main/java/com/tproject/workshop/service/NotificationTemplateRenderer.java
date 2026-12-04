@@ -67,11 +67,6 @@ public class NotificationTemplateRenderer {
             String report,
             String warranty) {
 
-        public Variables(
-                String customer, String order, String device, String amount, String balance) {
-            this(customer, order, device, amount, balance, null, null, null, null);
-        }
-
         public Map<String, String> asMap() {
             Map<String, String> values = new LinkedHashMap<>();
             values.put(CUSTOMER, customer);

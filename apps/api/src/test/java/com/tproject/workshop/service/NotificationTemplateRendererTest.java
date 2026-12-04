@@ -45,7 +45,7 @@ class NotificationTemplateRendererTest {
         String rendered =
                 renderer.render(
                         "Olá {cliente}, {desconhecido}",
-                        new Variables("Ana", "1", null, null, null));
+                        new Variables("Ana", "1", null, null, null, null, null, null, null));
 
         assertThat(rendered).isEqualTo("Olá Ana, {desconhecido}");
     }
@@ -55,7 +55,7 @@ class NotificationTemplateRendererTest {
         String rendered =
                 renderer.render(
                         "{acessorios} {defeito} {laudo} {garantia}",
-                        new Variables("Ana", "1", null, null, null));
+                        new Variables("Ana", "1", null, null, null, null, null, null, null));
 
         assertThat(rendered).isEqualTo("{acessorios} {defeito} {laudo} {garantia}");
     }
