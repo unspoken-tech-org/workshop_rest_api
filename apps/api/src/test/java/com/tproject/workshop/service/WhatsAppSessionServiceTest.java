@@ -12,6 +12,7 @@ import com.tproject.workshop.notification.whatsapp.WhatsAppNotificationPropertie
 import com.tproject.workshop.notification.whatsapp.WhatsAppSessionGateway;
 import com.tproject.workshop.notification.whatsapp.WhatsAppSessionGateway.QrCode;
 import com.tproject.workshop.notification.whatsapp.WhatsAppSessionGateway.SessionSnapshot;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -169,6 +170,8 @@ class WhatsAppSessionServiceTest {
                 enabled,
                 provider,
                 new WhatsAppNotificationProperties.Waha(
-                        "http://waha", SESSION, "secret", null, null));
+                        "http://waha", SESSION, "secret", null, null),
+                null,
+                List.of());
     }
 }

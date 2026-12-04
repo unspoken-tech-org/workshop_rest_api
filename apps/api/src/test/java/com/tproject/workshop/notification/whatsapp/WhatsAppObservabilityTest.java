@@ -16,6 +16,7 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -31,7 +32,8 @@ class WhatsAppObservabilityTest {
         return new WhatsAppObservability(
                 recorder,
                 meterRegistry,
-                new WhatsAppNotificationProperties(usesWaha, usesWaha ? "waha" : "noop", null));
+                new WhatsAppNotificationProperties(
+                        usesWaha, usesWaha ? "waha" : "noop", null, null, List.of()));
     }
 
     private Counter counter(String name, String... tags) {
@@ -190,7 +192,9 @@ class WhatsAppObservabilityTest {
 
         SimpleMeterRegistry otherRegistry = new SimpleMeterRegistry();
         new WhatsAppObservability(
-                recorder, otherRegistry, new WhatsAppNotificationProperties(false, "noop", null));
+                recorder,
+                otherRegistry,
+                new WhatsAppNotificationProperties(false, "noop", null, null, List.of()));
 
         assertThat(otherRegistry.find(WhatsAppObservability.SESSION_UP_METRIC).gauge()).isNull();
     }

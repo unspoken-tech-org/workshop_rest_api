@@ -25,8 +25,13 @@ public class WhatsAppNotificationConfig {
         log.info(
                 "Automatic WhatsApp notifications enabled through WAHA session {}",
                 properties.waha().session());
-        return new WahaWhatsAppNotificationProvider(
-                wahaRestClient(properties, restClientBuilder), properties.waha().session());
+        WhatsAppNotificationProvider provider =
+                new WahaWhatsAppNotificationProvider(
+                        wahaRestClient(properties, restClientBuilder), properties.waha().session());
+        return properties.hasDevGuard()
+                ? new DevGuardWhatsAppNotificationProvider(
+                        provider, properties.devRedirectTo(), properties.devAllowlist())
+                : provider;
     }
 
     @Bean
