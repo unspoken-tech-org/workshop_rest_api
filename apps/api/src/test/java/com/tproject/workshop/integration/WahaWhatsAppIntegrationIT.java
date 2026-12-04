@@ -120,7 +120,7 @@ class WahaWhatsAppIntegrationIT extends AbstractIntegrationTest {
         JsonPath body =
                 given().spec(getAuthenticatedSpec())
                         .when()
-                        .get("/v1/whatsapp/status")
+                        .get("/v1/whatsapp-sessions/status")
                         .then()
                         .statusCode(HttpStatus.OK.value())
                         .extract()
@@ -146,7 +146,7 @@ class WahaWhatsAppIntegrationIT extends AbstractIntegrationTest {
     void shouldReportWorkingSession_whenServiceReadsStatus() {
         given().spec(getServiceAuthenticatedSpec())
                 .when()
-                .get("/v1/whatsapp/status")
+                .get("/v1/whatsapp-sessions/status")
                 .then()
                 .statusCode(HttpStatus.OK.value())
                 .body("enabled", equalTo(true))
@@ -167,7 +167,7 @@ class WahaWhatsAppIntegrationIT extends AbstractIntegrationTest {
         JsonPath body =
                 given().spec(getServiceAuthenticatedSpec())
                         .when()
-                        .post("/v1/whatsapp/session/start")
+                        .post("/v1/whatsapp-sessions/start")
                         .then()
                         .statusCode(HttpStatus.OK.value())
                         .extract()
@@ -193,7 +193,7 @@ class WahaWhatsAppIntegrationIT extends AbstractIntegrationTest {
         JsonPath body =
                 given().spec(getAuthenticatedSpec())
                         .when()
-                        .get("/v1/whatsapp/qr")
+                        .get("/v1/whatsapp-sessions/qr")
                         .then()
                         .statusCode(HttpStatus.OK.value())
                         .extract()
@@ -221,7 +221,7 @@ class WahaWhatsAppIntegrationIT extends AbstractIntegrationTest {
         JsonPath body =
                 given().spec(getAuthenticatedSpec())
                         .when()
-                        .post("/v1/whatsapp/logout")
+                        .post("/v1/whatsapp-sessions/logout")
                         .then()
                         .statusCode(HttpStatus.OK.value())
                         .extract()

@@ -28,7 +28,7 @@ services:
   #   WHATSAPP_NOTIFICATIONS_ENABLED=true WHATSAPP_PROVIDER=waha \
   #   WAHA_BASE_URL=http://localhost:3000 WAHA_API_KEY=local-dev-key
   #
-  # Pareamento pelo próprio front/API (GET /v1/whatsapp/qr), sem dashboard, igual
+  # Pareamento pelo próprio front/API (GET /v1/whatsapp-sessions/qr), sem dashboard, igual
   # à produção: a chave e o QR não trafegam fora do container.
   waha:
     container_name: workshop-waha-local

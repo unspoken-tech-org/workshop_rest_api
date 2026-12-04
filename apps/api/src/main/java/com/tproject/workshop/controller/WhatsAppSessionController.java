@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 @Tag(
         name = "WhatsApp Session",
         description = "Status, pairing and disconnection of the WhatsApp number used by messages")
-@RequestMapping("/v1/whatsapp")
+@RequestMapping("/v1/whatsapp-sessions")
 public interface WhatsAppSessionController {
 
     @Operation(
@@ -38,7 +38,7 @@ public interface WhatsAppSessionController {
                             + "exist, and returns the state right after the request.")
     @ApiGlobalResponses
     @ApiResponse(responseCode = "200", description = "Session start requested")
-    @PostMapping("/session/start")
+    @PostMapping("/start")
     @ResponseStatus(HttpStatus.OK)
     WhatsAppStatusResponse start();
 

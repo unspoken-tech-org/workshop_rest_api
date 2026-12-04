@@ -21,7 +21,7 @@ manual (`wa.me`). Um cliente não avisado pode atrasar a retirada do aparelho.
 
 1. O container `workshop-waha` está `healthy`?
    `docker ps --filter name=workshop-waha` (PRD: só leitura).
-2. Na API, o provider está ligado? `GET /v1/whatsapp/status` deve trazer
+2. Na API, o provider está ligado? `GET /v1/whatsapp-sessions/status` deve trazer
    `enabled=true`, `provider=waha` e o estado da sessão.
 3. Estado `SCAN_QR_CODE`: o número foi desconectado e precisa ser pareado de novo
    em Configurações → Mensagens (admin, no app). Estado `STOPPED`/`FAILED`: o
