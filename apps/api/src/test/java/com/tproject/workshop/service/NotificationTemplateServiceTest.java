@@ -195,6 +195,140 @@ class NotificationTemplateServiceTest {
     }
 
     @Test
+    void renderForOrder_shouldRenderNewPlaceholders() throws Exception {
+        when(notificationTemplateRepository.findById(KEY))
+                .thenReturn(
+                        Optional.of(
+                                template(
+                                        KEY,
+                                        "Acessórios: {acessorios}. Defeito: {defeito}."
+                                                + " Laudo: {laudo}. Garantia: {garantia}.",
+                                        true)));
+        when(serviceOrderQueries.findOrderOrThrow(ORDER_ID, Duration.ZERO))
+                .thenReturn(order("500.00", "150.00", "50.00"));
+
+        Optional<String> rendered =
+                notificationTemplateService.renderForOrder(
+                        NotificationTemplateKey.SERVICE_ORDER_CREATED, ORDER_ID);
+
+        assertThat(rendered)
+                .hasValue(
+                        "Acessórios: carregador, capa e película. Defeito: Não liga."
+                                + " Laudo: Troca da placa principal. Garantia: 12/03/2027.");
+    }
+
+    @Test
+    void renderForOrder_shouldFormatSingleAccessory() throws Exception {
+        when(notificationTemplateRepository.findById(KEY))
+                .thenReturn(Optional.of(template(KEY, "Acessórios: {acessorios}", true)));
+        when(serviceOrderQueries.findOrderOrThrow(ORDER_ID, Duration.ZERO))
+                .thenReturn(
+                        orderWith(
+                                "Não liga",
+                                "Troca da placa principal",
+                                "2027-03-12",
+                                """
+                                [{"id": 1, "name": "carregador"}]
+                                """,
+                                "500.00"));
+
+        Optional<String> rendered =
+                notificationTemplateService.renderForOrder(
+                        NotificationTemplateKey.SERVICE_ORDER_CREATED, ORDER_ID);
+
+        assertThat(rendered).hasValue("Acessórios: carregador");
+    }
+
+    @Test
+    void renderForOrder_shouldFormatTwoAccessoriesWithE() throws Exception {
+        when(notificationTemplateRepository.findById(KEY))
+                .thenReturn(Optional.of(template(KEY, "Acessórios: {acessorios}", true)));
+        when(serviceOrderQueries.findOrderOrThrow(ORDER_ID, Duration.ZERO))
+                .thenReturn(
+                        orderWith(
+                                "Não liga",
+                                "Troca da placa principal",
+                                "2027-03-12",
+                                """
+                                [{"id": 1, "name": "carregador"}, {"id": 2, "name": "capa"}]
+                                """,
+                                "500.00"));
+
+        Optional<String> rendered =
+                notificationTemplateService.renderForOrder(
+                        NotificationTemplateKey.SERVICE_ORDER_CREATED, ORDER_ID);
+
+        assertThat(rendered).hasValue("Acessórios: carregador e capa");
+    }
+
+    @Test
+    void renderForOrder_shouldUseDefaultTexts_whenFieldsAreMissing() throws Exception {
+        when(notificationTemplateRepository.findById(KEY))
+                .thenReturn(
+                        Optional.of(
+                                template(
+                                        KEY,
+                                        "Acessórios: {acessorios}. Defeito: {defeito}."
+                                                + " Laudo: {laudo}. Garantia: {garantia}.",
+                                        true)));
+        when(serviceOrderQueries.findOrderOrThrow(ORDER_ID, Duration.ZERO))
+                .thenReturn(orderWith(null, "   ", null, "[]", "500.00"));
+
+        Optional<String> rendered =
+                notificationTemplateService.renderForOrder(
+                        NotificationTemplateKey.SERVICE_ORDER_CREATED, ORDER_ID);
+
+        assertThat(rendered)
+                .hasValue(
+                        "Acessórios: nenhum acessório. Defeito: defeito não informado."
+                                + " Laudo: laudo não informado. Garantia: sem garantia.");
+    }
+
+    @Test
+    void renderForOrder_shouldIgnoreBlankAccessoryNames() throws Exception {
+        when(notificationTemplateRepository.findById(KEY))
+                .thenReturn(Optional.of(template(KEY, "Acessórios: {acessorios}", true)));
+        when(serviceOrderQueries.findOrderOrThrow(ORDER_ID, Duration.ZERO))
+                .thenReturn(
+                        orderWith(
+                                "Não liga",
+                                "Troca da placa principal",
+                                "2027-03-12",
+                                """
+                                [{"id": 1, "name": "  "}, {"id": 2, "name": "capa"}]
+                                """,
+                                "500.00"));
+
+        Optional<String> rendered =
+                notificationTemplateService.renderForOrder(
+                        NotificationTemplateKey.SERVICE_ORDER_CREATED, ORDER_ID);
+
+        assertThat(rendered).hasValue("Acessórios: capa");
+    }
+
+    @Test
+    void renderForOrder_shouldDeduplicateAccessoriesKeepingFirstOccurrence() throws Exception {
+        when(notificationTemplateRepository.findById(KEY))
+                .thenReturn(Optional.of(template(KEY, "Acessórios: {acessorios}", true)));
+        when(serviceOrderQueries.findOrderOrThrow(ORDER_ID, Duration.ZERO))
+                .thenReturn(
+                        orderWith(
+                                "Não liga",
+                                "Troca da placa principal",
+                                "2027-03-12",
+                                """
+                                [{"id": 1, "name": "carregador"}, {"id": 2, "name": " carregador "}, {"id": 3, "name": "carregador"}]
+                                """,
+                                "500.00"));
+
+        Optional<String> rendered =
+                notificationTemplateService.renderForOrder(
+                        NotificationTemplateKey.SERVICE_ORDER_CREATED, ORDER_ID);
+
+        assertThat(rendered).hasValue("Acessórios: carregador");
+    }
+
+    @Test
     void renderForOrder_shouldReturnEmpty_whenTemplateIsDisabled() {
         when(notificationTemplateRepository.findById(KEY))
                 .thenReturn(Optional.of(template(KEY, "Olá {cliente}", false)));
@@ -238,6 +372,26 @@ class NotificationTemplateServiceTest {
 
     private static ServiceOrderResponse order(String serviceValue, String... paymentValues)
             throws Exception {
+        return orderWith(
+                "Não liga",
+                "Troca da placa principal",
+                "2027-03-12",
+                """
+                [{"id": 1, "name": "carregador"}, {"id": 2, "name": "capa"}, {"id": 3, "name": "película"}]
+                """,
+                serviceValue,
+                paymentValues);
+    }
+
+    private static ServiceOrderResponse orderWith(
+            String problem,
+            String budget,
+            String warrantyUntil,
+            String accessoriesJson,
+            String serviceValue,
+            String... paymentValues)
+            throws Exception {
+        ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
         StringBuilder payments = new StringBuilder();
         for (int i = 0; i < paymentValues.length; i++) {
             if (i > 0) {
@@ -254,13 +408,25 @@ class NotificationTemplateServiceTest {
                 {
                   "id": 7,
                   "serviceValue": %s,
+                  "problem": %s,
+                  "budget": %s,
+                  "warrantyUntil": %s,
+                  "accessories": %s,
                   "customer": {"id": 1, "name": "Ana"},
                   "customerDevice": {"id": 1, "type": "Celular", "brand": "Samsung",
                                      "model": "Galaxy S24"},
                   "payments": [%s]
                 }
                 """
-                        .formatted(serviceValue, payments);
-        return new ObjectMapper().readValue(json, ServiceOrderResponse.class);
+                        .formatted(
+                                serviceValue,
+                                mapper.writeValueAsString(problem),
+                                mapper.writeValueAsString(budget),
+                                warrantyUntil == null
+                                        ? "null"
+                                        : mapper.writeValueAsString(warrantyUntil),
+                                accessoriesJson,
+                                payments);
+        return mapper.readValue(json, ServiceOrderResponse.class);
     }
 }

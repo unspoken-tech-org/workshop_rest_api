@@ -11,6 +11,8 @@ import com.tproject.workshop.model.NotificationTemplate;
 import com.tproject.workshop.repository.NotificationTemplateRepository;
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -109,7 +111,11 @@ public class NotificationTemplateService {
                 String.valueOf(order.id()),
                 deviceDescription(order.customerDevice()),
                 renderer.formatAmount(amount),
-                renderer.formatAmount(balance));
+                renderer.formatAmount(balance),
+                accessoriesDescription(order.accessories()),
+                textOrDefault(order.problem(), "defeito não informado"),
+                textOrDefault(order.budget(), "laudo não informado"),
+                warrantyDescription(order.warrantyUntil()));
     }
 
     private static BigDecimal paidForServices(ServiceOrderResponse order) {
@@ -142,6 +148,44 @@ public class NotificationTemplateService {
             return description;
         }
         return device.label() != null && !device.label().isBlank() ? device.label() : "aparelho";
+    }
+
+    private static final DateTimeFormatter WARRANTY_FORMAT =
+            DateTimeFormatter.ofPattern("dd/MM/yyyy");
+
+    private static String accessoriesDescription(List<ServiceOrderResponse.Accessory> accessories) {
+        if (accessories == null) {
+            return "nenhum acessório";
+        }
+        List<String> names =
+                accessories.stream()
+                        .filter(accessory ->
+                                accessory != null
+                                        && accessory.name() != null
+                                        && !accessory.name().isBlank())
+                        .map(accessory -> accessory.name().trim())
+                        .distinct()
+                        .toList();
+        if (names.isEmpty()) {
+            return "nenhum acessório";
+        }
+        if (names.size() == 1) {
+            return names.get(0);
+        }
+        if (names.size() == 2) {
+            return names.get(0) + " e " + names.get(1);
+        }
+        return String.join(", ", names.subList(0, names.size() - 1))
+                + " e "
+                + names.get(names.size() - 1);
+    }
+
+    private static String textOrDefault(String value, String defaultText) {
+        return value == null || value.isBlank() ? defaultText : value.trim();
+    }
+
+    private static String warrantyDescription(LocalDate warrantyUntil) {
+        return warrantyUntil == null ? "sem garantia" : warrantyUntil.format(WARRANTY_FORMAT);
     }
 
     private NotificationTemplate findModel(String key) {

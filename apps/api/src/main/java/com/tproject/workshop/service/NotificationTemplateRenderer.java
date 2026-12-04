@@ -21,6 +21,10 @@ public class NotificationTemplateRenderer {
     public static final String DEVICE = "aparelho";
     public static final String AMOUNT = "valor";
     public static final String BALANCE = "saldo";
+    public static final String ACCESSORIES = "acessorios";
+    public static final String DEFECT = "defeito";
+    public static final String REPORT = "laudo";
+    public static final String WARRANTY = "garantia";
 
     private static final Locale BRAZILIAN_PORTUGUESE = Locale.forLanguageTag("pt-BR");
 
@@ -53,7 +57,15 @@ public class NotificationTemplateRenderer {
 
     /** Values available to the supported placeholders. */
     public record Variables(
-            String customer, String order, String device, String amount, String balance) {
+            String customer,
+            String order,
+            String device,
+            String amount,
+            String balance,
+            String accessories,
+            String defect,
+            String report,
+            String warranty) {
 
         public Map<String, String> asMap() {
             Map<String, String> values = new LinkedHashMap<>();
@@ -62,6 +74,10 @@ public class NotificationTemplateRenderer {
             values.put(DEVICE, device);
             values.put(AMOUNT, amount);
             values.put(BALANCE, balance);
+            values.put(ACCESSORIES, accessories);
+            values.put(DEFECT, defect);
+            values.put(REPORT, report);
+            values.put(WARRANTY, warranty);
             return values;
         }
     }
