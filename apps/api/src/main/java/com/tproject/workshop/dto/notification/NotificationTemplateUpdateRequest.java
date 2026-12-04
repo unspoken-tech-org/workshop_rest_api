@@ -12,7 +12,7 @@ import jakarta.validation.constraints.Size;
 public record NotificationTemplateUpdateRequest(
         @Schema(
                         description =
-                                "New message body with {cliente}, {os}, {aparelho}, {valor} and {saldo} placeholders",
+                                "New message body with {cliente}, {os}, {aparelho}, {valor}, {saldo}, {acessorios}, {defeito}, {laudo} and {garantia} placeholders",
                         example = "Olá {cliente}, seu {aparelho} (OS #{os}) está pronto!")
                 @Size(
                         max = 1000,
