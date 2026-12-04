@@ -35,6 +35,17 @@ class WhatsAppPhoneNormalizerTest {
     }
 
     @ParameterizedTest
+    @CsvSource({
+        "44999019787, 554499019787",
+        "4499019787, 554499019787",
+        "554499019787, 554499019787",
+        "1133334444, 551133334444"
+    })
+    void shouldIgnoreMobileNinthDigit_whenBuildingComparisonKey(String number, String key) {
+        assertThat(WhatsAppPhoneNormalizer.toComparisonKey(number)).isEqualTo(key);
+    }
+
+    @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = {"123", "98765432", "4411987654321", "119876543210000"})
     void shouldRejectNumber_whenItCannotBeBrazilian(String number) {
