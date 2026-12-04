@@ -32,9 +32,9 @@ import org.springframework.http.HttpStatus;
  */
 class WhatsAppSessionControllerIT extends AbstractIntegrationTest {
 
-    private static final String BASE_PATH = "/v1/whatsapp";
+    private static final String BASE_PATH = "/v1/whatsapp-sessions";
     private static final String STATUS_PATH = BASE_PATH + "/status";
-    private static final String START_PATH = BASE_PATH + "/session/start";
+    private static final String START_PATH = BASE_PATH + "/start";
     private static final String QR_PATH = BASE_PATH + "/qr";
     private static final String LOGOUT_PATH = BASE_PATH + "/logout";
 
