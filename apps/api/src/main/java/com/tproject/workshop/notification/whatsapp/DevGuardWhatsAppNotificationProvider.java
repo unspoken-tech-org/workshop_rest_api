@@ -13,8 +13,9 @@ import lombok.extern.slf4j.Slf4j;
  *
  * <p>Rules, both off by default: {@code dev-redirect-to} redirects every message to that test
  * number and wins over the allowlist; otherwise a non-empty {@code dev-allowlist} only delivers to
- * its (normalized) numbers. A blocked send fails with {@link WhatsAppDeliveryException} and never
- * reaches the provider.
+ * its numbers, compared with or without the mobile 9th digit. The redirect target goes through the
+ * provider, which resolves its WhatsApp chat id. A blocked send fails with {@link
+ * WhatsAppDeliveryException} and never reaches the provider.
  *
  * <p>Logs never include the original destination: the phone number is PII and this logger is
  * shipped to the log backend.
@@ -54,7 +55,7 @@ public class DevGuardWhatsAppNotificationProvider implements WhatsAppNotificatio
             return;
         }
         if (allowlist.isEmpty()
-                || allowlist.contains(WhatsAppPhoneNormalizer.toCanonicalDigits(phoneNumber))) {
+                || allowlist.contains(WhatsAppPhoneNormalizer.toComparisonKey(phoneNumber))) {
             delegate.send(phoneNumber, text);
             return;
         }
@@ -84,6 +85,7 @@ public class DevGuardWhatsAppNotificationProvider implements WhatsAppNotificatio
                 .map(String::trim)
                 .filter(value -> !value.isEmpty())
                 .map(value -> normalizeConfigNumber("dev-allowlist", value))
+                .map(WhatsAppPhoneNormalizer::toComparisonKey)
                 .collect(Collectors.toUnmodifiableSet());
     }
 

@@ -39,6 +39,7 @@ class WahaWhatsAppIntegrationIT extends AbstractIntegrationTest {
     private static final String WAHA_API_KEY = "local-test-key";
     private static final String SESSION_PATH = "/api/sessions/" + SESSION;
     private static final String SEND_TEXT_PATH = "/api/sendText";
+    private static final String CHECK_EXISTS_PATH = "/api/contacts/check-exists";
     private static final String QR_PATH = "/api/" + SESSION + "/auth/qr";
 
     private static final WahaStubServer WAHA = WahaStubServer.start();
@@ -74,6 +75,12 @@ class WahaWhatsAppIntegrationIT extends AbstractIntegrationTest {
 
         wahaProvider().send("(11) 98765-4321", "Olá");
 
+        assertThat(WAHA.requestsTo(CHECK_EXISTS_PATH))
+                .singleElement()
+                .satisfies(check -> {
+                    assertThat(check.method()).isEqualTo("GET");
+                    assertThat(check.apiKey()).isEqualTo(WAHA_API_KEY);
+                });
         WahaStubServer.Request request = WAHA.lastRequest();
         assertThat(request).isNotNull();
         assertThat(request.method()).isEqualTo("POST");
@@ -86,6 +93,53 @@ class WahaWhatsAppIntegrationIT extends AbstractIntegrationTest {
                                 "session", SESSION,
                                 "chatId", "5511987654321@c.us",
                                 "text", "Olá"));
+    }
+
+    @Test
+    @DisplayName(
+            "Sends to the chatId check-exists resolves (number registered without the 9th digit)")
+    void shouldSendToResolvedChatId_whenNumberIsRegisteredWithoutNinthDigit() {
+        WAHA.respond(
+                "GET",
+                CHECK_EXISTS_PATH,
+                HttpStatus.OK.value(),
+                """
+                {"numberExists":true,"chatId":"554499019787@c.us"}
+                """);
+
+        wahaProvider().send("44999019787", "Olá");
+
+        assertThat(WAHA.requestsTo(SEND_TEXT_PATH))
+                .singleElement()
+                .satisfies(request ->
+                        assertThat(JsonPath.from(request.body()).getString("chatId"))
+                                .isEqualTo("554499019787@c.us"));
+    }
+
+    @Test
+    @DisplayName("Does not send when the number is not on WhatsApp")
+    void shouldNotSend_whenNumberIsNotOnWhatsApp() {
+        WAHA.respond(
+                "GET",
+                CHECK_EXISTS_PATH,
+                HttpStatus.OK.value(),
+                """
+                {"numberExists":false,"chatId":null}
+                """);
+
+        assertThatThrownBy(() -> wahaProvider().send("11987654321", "Olá"))
+                .isInstanceOf(WhatsAppDeliveryException.class);
+        assertThat(WAHA.requestsTo(SEND_TEXT_PATH)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Does not send when check-exists fails")
+    void shouldNotSend_whenCheckExistsFails() {
+        WAHA.respond("GET", CHECK_EXISTS_PATH, HttpStatus.BAD_GATEWAY.value(), "{}");
+
+        assertThatThrownBy(() -> wahaProvider().send("11987654321", "Olá"))
+                .isInstanceOf(WhatsAppDeliveryException.class);
+        assertThat(WAHA.requestsTo(SEND_TEXT_PATH)).isEmpty();
     }
 
     @Test

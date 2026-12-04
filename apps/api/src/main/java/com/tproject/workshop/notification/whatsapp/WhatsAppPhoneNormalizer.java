@@ -19,6 +19,21 @@ public final class WhatsAppPhoneNormalizer {
     }
 
     /**
+     * Key that identifies a Brazilian mobile line with or without the 9th digit: {@code
+     * 5511987654321} and {@code 551187654321} share the same key. Used to compare destinations
+     * (e.g. the dev allowlist), never to address a message.
+     *
+     * @throws WhatsAppDeliveryException when the number cannot be a Brazilian phone
+     */
+    public static String toComparisonKey(String phoneNumber) {
+        String digits = toCanonicalDigits(phoneNumber);
+        if (digits.length() == 13 && digits.charAt(4) == '9') {
+            return digits.substring(0, 4) + digits.substring(5);
+        }
+        return digits;
+    }
+
+    /**
      * Canonical digits including the 55 country code ({@code 5511987654321}), used to compare
      * destinations regardless of formatting.
      *

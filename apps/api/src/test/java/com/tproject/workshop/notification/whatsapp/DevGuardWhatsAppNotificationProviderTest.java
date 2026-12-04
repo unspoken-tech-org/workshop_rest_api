@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
@@ -44,12 +46,23 @@ class DevGuardWhatsAppNotificationProviderTest {
         var waha = new WahaWhatsAppNotificationProvider(builder.build(), "oficina");
         var provider = new DevGuardWhatsAppNotificationProvider(waha, "21999998888", List.of());
 
+        server.expect(
+                        requestTo(
+                                BASE_URL
+                                        + "/api/contacts/check-exists?phone=5521999998888"
+                                        + "&session=oficina"))
+                .andRespond(
+                        withSuccess(
+                                """
+                                {"numberExists":true,"chatId":"552199998888@c.us"}
+                                """,
+                                MediaType.APPLICATION_JSON));
         server.expect(requestTo(BASE_URL + "/api/sendText"))
                 .andExpect(
                         content()
                                 .json(
                                         """
-                                        {"session":"oficina","chatId":"5521999998888@c.us",\
+                                        {"session":"oficina","chatId":"552199998888@c.us",\
                                         "text":"Olá"}
                                         """,
                                         JsonCompareMode.STRICT))
@@ -68,6 +81,19 @@ class DevGuardWhatsAppNotificationProviderTest {
         provider.send("11987654321", "Olá");
 
         verify(delegate).send("11987654321", "Olá");
+    }
+
+    @Test
+    void shouldAllowDestination_whenAllowlistDiffersOnlyByTheNinthDigit() {
+        var provider =
+                new DevGuardWhatsAppNotificationProvider(
+                        delegate, null, List.of("4499019787", "21999998888"));
+
+        provider.send("44999019787", "Olá");
+        provider.send("552199998888", "Olá");
+
+        verify(delegate).send("44999019787", "Olá");
+        verify(delegate).send("552199998888", "Olá");
     }
 
     @Test

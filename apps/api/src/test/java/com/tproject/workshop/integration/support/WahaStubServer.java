@@ -17,10 +17,10 @@ import java.util.regex.Pattern;
 
 /**
  * In-memory WAHA stand-in for the integration tests: speaks the handful of routes the adapters use
- * ({@code sendText}, session state/start/stop/logout, session creation and the pairing QR Code) and
- * records every request so the tests can assert the method, the path, the {@code X-Api-Key} header
- * and the JSON body. Defaults describe a working session; {@link #respond} overrides a route for a
- * test and {@link #reset} restores the defaults.
+ * ({@code sendText}, {@code contacts/check-exists}, session state/start/stop/logout, session
+ * creation and the pairing QR Code) and records every request so the tests can assert the method,
+ * the path, the {@code X-Api-Key} header and the JSON body. Defaults describe a working session;
+ * {@link #respond} overrides a route for a test and {@link #reset} restores the defaults.
  */
 public final class WahaStubServer implements AutoCloseable {
 
@@ -37,6 +37,8 @@ public final class WahaStubServer implements AutoCloseable {
     private static final Pattern CREATE_SESSION = Pattern.compile("/api/sessions");
     private static final Pattern QR = Pattern.compile("/api/(?<session>[^/]+)/auth/qr");
     private static final Pattern SEND_TEXT = Pattern.compile("/api/sendText");
+    private static final Pattern CHECK_EXISTS = Pattern.compile("/api/contacts/check-exists");
+    private static final Pattern PHONE_QUERY = Pattern.compile("(?:^|&)phone=(?<phone>\\d+)");
 
     private final HttpServer server;
     private final ExecutorService executor;
@@ -118,7 +120,9 @@ public final class WahaStubServer implements AutoCloseable {
         requests.add(new Request(method, path, apiKey, body));
 
         StubResponse response =
-                overrides.getOrDefault(key(method, path), defaultResponse(method, path));
+                overrides.getOrDefault(
+                        key(method, path),
+                        defaultResponse(method, path, exchange.getRequestURI().getQuery()));
         byte[] payload = response.body().getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().set("Content-Type", JSON);
         exchange.sendResponseHeaders(response.status(), payload.length == 0 ? -1 : payload.length);
@@ -127,7 +131,18 @@ public final class WahaStubServer implements AutoCloseable {
         }
     }
 
-    private static StubResponse defaultResponse(String method, String path) {
+    private static StubResponse defaultResponse(String method, String path, String query) {
+        if (CHECK_EXISTS.matcher(path).matches() && "GET".equals(method)) {
+            // Echoes the queried number as an existing chat, like a number registered as typed.
+            var phone = PHONE_QUERY.matcher(query == null ? "" : query);
+            return phone.find()
+                    ? new StubResponse(
+                            200,
+                            "{\"numberExists\":true,\"chatId\":\""
+                                    + phone.group("phone")
+                                    + "@c.us\"}")
+                    : new StubResponse(400, "{}");
+        }
         if (SEND_TEXT.matcher(path).matches() && "POST".equals(method)) {
             return new StubResponse(201, "");
         }
