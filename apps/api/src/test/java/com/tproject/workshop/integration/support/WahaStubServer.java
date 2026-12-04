@@ -33,7 +33,7 @@ public final class WahaStubServer implements AutoCloseable {
 
     private static final Pattern SESSION = Pattern.compile("/api/sessions/(?<session>[^/]+)");
     private static final Pattern SESSION_ACTION =
-            Pattern.compile("/api/sessions/(?<session>[^/]+)/(?<action>start|stop|logout)");
+            Pattern.compile("/api/sessions/(?<session>[^/]+)/(?<action>start|restart|stop|logout)");
     private static final Pattern CREATE_SESSION = Pattern.compile("/api/sessions");
     private static final Pattern QR = Pattern.compile("/api/(?<session>[^/]+)/auth/qr");
     private static final Pattern SEND_TEXT = Pattern.compile("/api/sendText");

@@ -21,12 +21,14 @@ public class WahaSessionClient implements WhatsAppSessionGateway {
 
     static final String SESSION_PATH = "/api/sessions/{session}";
     static final String START_PATH = "/api/sessions/{session}/start";
+    static final String RESTART_PATH = "/api/sessions/{session}/restart";
     static final String STOP_PATH = "/api/sessions/{session}/stop";
     static final String LOGOUT_PATH = "/api/sessions/{session}/logout";
     static final String CREATE_SESSION_PATH = "/api/sessions";
     static final String QR_PATH = "/api/{session}/auth/qr";
 
     private static final String UNKNOWN_STATUS = "UNKNOWN";
+    private static final String FAILED_STATUS = "FAILED";
 
     private final RestClient restClient;
     private final String session;
@@ -59,7 +61,7 @@ public class WahaSessionClient implements WhatsAppSessionGateway {
     @Override
     public SessionSnapshot start() {
         try {
-            post(START_PATH);
+            post(needsRestart() ? RESTART_PATH : START_PATH);
         } catch (RestClientResponseException e) {
             if (e.getStatusCode().value() != 404) {
                 return fallbackOn4xx(e);
@@ -109,6 +111,22 @@ public class WahaSessionClient implements WhatsAppSessionGateway {
         }
         stopQuietly();
         return snapshot();
+    }
+
+    /**
+     * WAHA ignores {@code start} for a session it already knows in FAILED/STOPPED ("Session is
+     * already running."), so those states are recovered with {@code restart}. A missing session
+     * (404) or an unreachable WAHA keep the plain {@code start} flow.
+     */
+    private boolean needsRestart() {
+        try {
+            WahaSession current =
+                    restClient.get().uri(SESSION_PATH, session).retrieve().body(WahaSession.class);
+            String status = current == null ? null : current.status();
+            return FAILED_STATUS.equals(status) || SessionSnapshot.STOPPED.equals(status);
+        } catch (RestClientException e) {
+            return false;
+        }
     }
 
     /**

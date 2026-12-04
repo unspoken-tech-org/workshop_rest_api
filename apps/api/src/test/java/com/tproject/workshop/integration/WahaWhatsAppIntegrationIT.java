@@ -180,6 +180,29 @@ class WahaWhatsAppIntegrationIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("POST /session/start restarts a FAILED WAHA session instead of starting it")
+    void shouldRestartSession_whenWahaSessionFailed() {
+        WAHA.respond(
+                "GET",
+                SESSION_PATH,
+                HttpStatus.OK.value(),
+                """
+                {"status":"FAILED"}
+                """);
+
+        given().spec(getServiceAuthenticatedSpec())
+                .when()
+                .post("/v1/whatsapp-sessions/start")
+                .then()
+                .statusCode(HttpStatus.OK.value());
+
+        assertThat(WAHA.requestsTo(SESSION_PATH + "/restart"))
+                .singleElement()
+                .satisfies(request -> assertThat(request.method()).isEqualTo("POST"));
+        assertThat(WAHA.requestsTo(SESSION_PATH + "/start")).isEmpty();
+    }
+
+    @Test
     @DisplayName("GET /qr returns the pairing image while the session waits for the scan")
     void shouldReturnQrCode_whenSessionWaitsForPairing() {
         WAHA.respond(
