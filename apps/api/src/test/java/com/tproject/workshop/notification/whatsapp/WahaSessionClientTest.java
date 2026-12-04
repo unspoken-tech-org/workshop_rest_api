@@ -92,6 +92,7 @@ class WahaSessionClientTest {
 
     @Test
     void shouldStartSession_whenWahaAcceptsStart() {
+        expectCurrentStatus("SCAN_QR_CODE");
         server.expect(requestTo(BASE_URL + "/api/sessions/" + SESSION + "/start"))
                 .andExpect(method(HttpMethod.POST))
                 .andRespond(withStatus(HttpStatus.CREATED));
@@ -111,6 +112,7 @@ class WahaSessionClientTest {
 
     @Test
     void shouldCreateSession_whenStartAnswers404() {
+        expectUnknownSession();
         server.expect(requestTo(BASE_URL + "/api/sessions/" + SESSION + "/start"))
                 .andRespond(withStatus(HttpStatus.NOT_FOUND));
         server.expect(requestTo(BASE_URL + "/api/sessions"))
@@ -139,6 +141,7 @@ class WahaSessionClientTest {
 
     @Test
     void shouldReportUnavailable_whenStartFails() {
+        expectCurrentStatus("STARTING");
         server.expect(requestTo(BASE_URL + "/api/sessions/" + SESSION + "/start"))
                 .andRespond(withServerError());
 
@@ -211,6 +214,7 @@ class WahaSessionClientTest {
 
     @Test
     void shouldReadSnapshot_whenStartAnswersConflict() {
+        expectCurrentStatus("WORKING");
         server.expect(requestTo(BASE_URL + "/api/sessions/" + SESSION + "/start"))
                 .andRespond(withStatus(HttpStatus.CONFLICT));
         server.expect(requestTo(BASE_URL + "/api/sessions/" + SESSION))
@@ -227,6 +231,7 @@ class WahaSessionClientTest {
 
     @Test
     void shouldReportUnavailable_whenStartIsUnauthorized() {
+        expectCurrentStatus("SCAN_QR_CODE");
         server.expect(requestTo(BASE_URL + "/api/sessions/" + SESSION + "/start"))
                 .andRespond(withStatus(HttpStatus.UNAUTHORIZED));
 
@@ -248,5 +253,78 @@ class WahaSessionClientTest {
 
         assertThat(client.logout().status()).isEqualTo(SessionSnapshot.STOPPED);
         server.verify();
+    }
+
+    @Test
+    void shouldRestartSession_whenSessionFailed() {
+        expectCurrentStatus("FAILED");
+        server.expect(requestTo(BASE_URL + "/api/sessions/" + SESSION + "/restart"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withStatus(HttpStatus.CREATED));
+        expectCurrentStatus("SCAN_QR_CODE");
+
+        assertThat(client.start().status()).isEqualTo(SessionSnapshot.SCAN_QR_CODE);
+        server.verify();
+    }
+
+    @Test
+    void shouldRestartSession_whenSessionStopped() {
+        expectCurrentStatus("STOPPED");
+        server.expect(requestTo(BASE_URL + "/api/sessions/" + SESSION + "/restart"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withStatus(HttpStatus.CREATED));
+        expectCurrentStatus("STARTING");
+
+        assertThat(client.start().status()).isEqualTo("STARTING");
+        server.verify();
+    }
+
+    @Test
+    void shouldNotRestart_whenSessionIsWorking() {
+        expectCurrentStatus("WORKING");
+        server.expect(requestTo(BASE_URL + "/api/sessions/" + SESSION + "/start"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withStatus(HttpStatus.CREATED));
+        expectCurrentStatus("WORKING");
+
+        assertThat(client.start().status()).isEqualTo(SessionSnapshot.WORKING);
+        server.verify();
+    }
+
+    @Test
+    void shouldFallBackToStart_whenStateLookupFails() {
+        server.expect(requestTo(BASE_URL + "/api/sessions/" + SESSION))
+                .andRespond(withServerError());
+        server.expect(requestTo(BASE_URL + "/api/sessions/" + SESSION + "/start"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withStatus(HttpStatus.CREATED));
+        expectCurrentStatus("STARTING");
+
+        assertThat(client.start().status()).isEqualTo("STARTING");
+        server.verify();
+    }
+
+    @Test
+    void shouldReportUnavailable_whenRestartFails() {
+        expectCurrentStatus("FAILED");
+        server.expect(requestTo(BASE_URL + "/api/sessions/" + SESSION + "/restart"))
+                .andRespond(withServerError());
+
+        assertThat(client.start().status()).isEqualTo(SessionSnapshot.UNAVAILABLE);
+    }
+
+    private void expectCurrentStatus(String status) {
+        server.expect(requestTo(BASE_URL + "/api/sessions/" + SESSION))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(
+                        withSuccess(
+                                "{\"name\":\"oficina\",\"status\":\"" + status + "\"}",
+                                MediaType.APPLICATION_JSON));
+    }
+
+    private void expectUnknownSession() {
+        server.expect(requestTo(BASE_URL + "/api/sessions/" + SESSION))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withStatus(HttpStatus.NOT_FOUND));
     }
 }
