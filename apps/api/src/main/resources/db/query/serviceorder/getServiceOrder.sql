@@ -83,11 +83,29 @@ SELECT jsonb_build_object(
     'customerContacts', COALESCE((
         SELECT jsonb_agg(jsonb_build_object(
             'id', cc.id, 'technicianId', cc.id_technician, 'technicianName', t.technician_name,
-            'phone', cc.phone, 'deviceStatus', cc.device_status, 'type', cc.type,
+            'phone', cc.phone,
+            'phoneLabel', CASE
+                WHEN cc.phone IS NULL AND cc.phone_id IS NULL THEN NULL
+                ELSE COALESCE(NULLIF(cph.alias, ''),
+                              CASE WHEN cph.is_main OR cc.phone_id IS NULL
+                                   THEN 'Telefone principal' ELSE ph.number END,
+                              'Telefone principal')
+            END,
+            'mainPhone', CASE
+                WHEN cc.phone IS NULL AND cc.phone_id IS NULL THEN false
+                ELSE COALESCE(cph.is_main, cc.phone_id IS NULL, false)
+            END,
+            'automated', cc.automated, 'deliveryStatus', cc.delivery_status,
+            'deviceStatus', cc.device_status, 'type', cc.type,
             'hasMadeContact', cc.has_made_contact, 'lastContact', cc.last_contact,
             'conversation', cc.conversation)
             ORDER BY cc.last_contact DESC, cc.id DESC)
-        FROM customer_contact cc LEFT JOIN technicians t ON t.id = cc.id_technician
+        FROM customer_contact cc
+        LEFT JOIN technicians t ON t.id = cc.id_technician
+        LEFT JOIN phones ph ON ph.id = cc.phone_id
+        LEFT JOIN customer_devices ocd ON ocd.id = so.id_customer_device
+        LEFT JOIN customer_phones cph
+               ON cph.id_phone = cc.phone_id AND cph.id_customer = ocd.id_customer
         WHERE cc.id_device = so.id), '[]'::jsonb),
     'history', COALESCE((
         SELECT jsonb_agg(jsonb_build_object(

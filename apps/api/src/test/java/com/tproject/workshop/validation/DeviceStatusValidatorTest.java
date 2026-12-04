@@ -85,7 +85,8 @@ class DeviceStatusValidatorTest {
                         "Mensagem",
                         true,
                         DeviceStatusEnum.EM_ANDAMENTO,
-                        "2026-05-01T10:00:00");
+                        "2026-05-01T10:00:00",
+                        null);
 
         Set<ConstraintViolation<CustomerContactInputDto>> violations = validator.validate(dto);
 

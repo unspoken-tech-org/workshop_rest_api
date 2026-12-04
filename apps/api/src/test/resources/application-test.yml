@@ -29,6 +29,13 @@ logging:
   pattern:
     dateformat: yyyy-MM-dd HH:mm:ss.SSS,America/Sao_Paulo
 
+# O probe agendado da sessão WAHA tem teste unitário próprio; nos ITs ele só faria
+# chamadas extras ao stub e não há sessão real para observar.
+workshop:
+  notifications:
+    whatsapp:
+      session-probe-enabled: false
+
 message: Integration Test
 
 observability:

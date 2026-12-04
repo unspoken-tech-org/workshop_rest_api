@@ -40,7 +40,24 @@ public record ServiceOrderCreateRequest(
                 Integer warrantyDays,
         @Schema(description = "Accessories left with the device", example = "[\"Carregador\"]")
                 @Size(max = 30, message = "No máximo 30 acessórios")
-                List<@NotBlank(message = "O acessório não pode ser vazio") String> accessories) {
+                List<@NotBlank(message = "O acessório não pode ser vazio") String> accessories,
+        @Schema(
+                        description =
+                                "Sends the SERVICE_ORDER_CREATED WhatsApp notification after the order"
+                                        + " is created (asynchronous; never fails the request)",
+                        example = "false",
+                        defaultValue = "false")
+                Boolean notifyCustomer,
+        @Schema(
+                        description =
+                                "Customer phone that receives the notification; defaults to the main phone",
+                        example = "12")
+                Integer notifyPhoneId) {
+
+    /** Absent means false, so clients that do not know the field never send notifications. */
+    public boolean shouldNotifyCustomer() {
+        return Boolean.TRUE.equals(notifyCustomer);
+    }
 
     public record NewDevice(
             @Schema(description = "Owner customer", example = "15")

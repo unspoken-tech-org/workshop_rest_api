@@ -277,6 +277,17 @@ jobs:
             exit 1
           }
 
+      # Same reason: the API only sends WhatsApp notifications with a real key,
+      # and a missing one must fail before the server, not inside the deploy step.
+      - name: Check WAHA API key
+        env:
+          WAHA_API_KEY: ${{ secrets.PROD_WAHA_API_KEY }}
+        run: |
+          [[ "${#WAHA_API_KEY}" -ge 32 && "${WAHA_API_KEY}" != *[[:space:]]* ]] || {
+            echo "PROD_WAHA_API_KEY must be a single-line key of at least 32 characters" >&2
+            exit 1
+          }
+
       # Same reason: a bad digest must stop here, before the deploy step.
       - name: Check image digest
         env:
@@ -335,6 +346,7 @@ jobs:
           admin-email: ${{ secrets.ADMIN_EMAIL }}
           jwt-private-b64: ${{ secrets.JWT_RSA_PRIVATE_KEY_B64 }}
           jwt-public-b64: ${{ secrets.JWT_RSA_PUBLIC_KEY_B64 }}
+          waha-api-key: ${{ secrets.PROD_WAHA_API_KEY }}
           pgbackrest-s3-bucket: ${{ secrets.PGBACKREST_S3_BUCKET }}
           pgbackrest-s3-endpoint: ${{ secrets.PGBACKREST_S3_ENDPOINT }}
           pgbackrest-s3-region: ${{ secrets.PGBACKREST_S3_REGION }}

@@ -7,6 +7,7 @@ import com.tproject.workshop.integration.support.AbstractIntegrationTest;
 import com.tproject.workshop.support.fixtures.IntegrationFixtures;
 import io.restassured.path.json.JsonPath;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -28,13 +29,20 @@ class CustomerContactControllerIT extends AbstractIntegrationTest {
     private int deviceId;
     private int technicianId;
     private int existingContactId;
+    private int phoneId;
+    private int otherCustomerPhoneId;
 
     @BeforeEach
     void seedDevice() {
         IntegrationFixtures fixtures = new IntegrationFixtures(jdbcTemplate, context);
         fixtures.adminApiKey();
         int customer = fixtures.customer("Test Customer CContact");
-        fixtures.customerPhone(customer, CONTACT_PHONE, true, "Telefone Teste");
+        phoneId = fixtures.customerPhone(customer, CONTACT_PHONE, true, "Telefone Teste");
+        int otherCustomer =
+                fixtures.customer(
+                        "Other Customer CContact", "52998224725", "feminino", "other@example.com");
+        otherCustomerPhoneId =
+                fixtures.customerPhone(otherCustomer, "11955554444", true, "Outro Cliente");
         int defaultTechnician = fixtures.technician("Default Tech", "T001");
         technicianId = fixtures.technician("Contact Test Tech", "T002");
         deviceId =
@@ -194,6 +202,72 @@ class CustomerContactControllerIT extends AbstractIntegrationTest {
         JsonPath body = save(request, HttpStatus.NOT_FOUND);
 
         assertThat(body.getString("detail")).isEqualTo("O número informado não está cadastrado");
+    }
+
+    @Test
+    @DisplayName("Links the contact to a registered phone and exposes it on the service order")
+    void shouldLinkRegisteredPhone_whenPhoneIdIsInformed() {
+        Map<String, Object> request = contactBody("em_andamento", CONTACT_DATE);
+        request.put("contactType", "mensagem");
+        request.put("phoneId", phoneId);
+
+        JsonPath created = save(request, HttpStatus.CREATED);
+
+        assertThat(created.getString("phone")).isEqualTo(CONTACT_PHONE);
+
+        Map<String, Object> contact = contactOnOrder(created.getInt("id"));
+        assertThat(contact.get("phoneLabel")).isEqualTo("Telefone Teste");
+        assertThat(contact.get("mainPhone")).isEqualTo(true);
+        assertThat(contact.get("automated")).isEqualTo(false);
+        assertThat(contact.get("deliveryStatus")).isEqualTo("MANUAL");
+    }
+
+    @Test
+    @DisplayName("Uses the linked phone number when both the number and the link are informed")
+    void shouldPreferLinkedPhoneNumber_whenNumberAndPhoneIdAreInformed() {
+        Map<String, Object> request = validBody();
+        request.put("phoneId", phoneId);
+        request.put("phoneNumber", "11999998888");
+
+        JsonPath created = save(request, HttpStatus.CREATED);
+
+        assertThat(created.getString("phone")).isEqualTo(CONTACT_PHONE);
+    }
+
+    @Test
+    @DisplayName("Falls back to the primary phone label for legacy contacts without a link")
+    void shouldFallBackToPrimaryPhoneLabel_whenContactHasNoLink() {
+        Map<String, Object> contact = contactOnOrder(existingContactId);
+
+        assertThat(contact.get("phoneLabel")).isEqualTo("Telefone principal");
+        assertThat(contact.get("mainPhone")).isEqualTo(true);
+        assertThat(contact.get("automated")).isEqualTo(false);
+        assertThat(contact.get("deliveryStatus")).isEqualTo("MANUAL");
+    }
+
+    @Test
+    @DisplayName("Returns 404 for a phone id that is not registered")
+    void shouldReturn404_whenLinkedPhoneDoesNotExist() {
+        Map<String, Object> request = validBody();
+        request.put("phoneId", 999999);
+
+        JsonPath body = save(request, HttpStatus.NOT_FOUND);
+
+        assertThat(body.getString("detail")).isEqualTo("O telefone informado não está cadastrado");
+        assertThat(countContacts()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("Returns 400 for a phone of another customer")
+    void shouldReturn400_whenLinkedPhoneBelongsToAnotherCustomer() {
+        Map<String, Object> request = validBody();
+        request.put("phoneId", otherCustomerPhoneId);
+
+        JsonPath body = save(request, HttpStatus.BAD_REQUEST);
+
+        assertThat(body.getString("detail"))
+                .isEqualTo("O telefone informado não pertence ao cliente da OS");
+        assertThat(countContacts()).isEqualTo(1);
     }
 
     // ------------------------------------------------------------------ update
@@ -372,6 +446,21 @@ class CustomerContactControllerIT extends AbstractIntegrationTest {
 
     private int countContacts() {
         return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM customer_contact", Integer.class);
+    }
+
+    private Map<String, Object> contactOnOrder(int contactId) {
+        JsonPath order =
+                given().spec(getAuthenticatedSpec())
+                        .get("/v1/service-orders/{id}", deviceId)
+                        .then()
+                        .statusCode(HttpStatus.OK.value())
+                        .extract()
+                        .jsonPath();
+        List<Map<String, Object>> contacts = order.getList("customerContacts");
+        return contacts.stream()
+                .filter(contact -> ((Number) contact.get("id")).intValue() == contactId)
+                .findFirst()
+                .orElseThrow();
     }
 
     private JsonPath save(Map<String, Object> body, HttpStatus expected) {

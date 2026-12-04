@@ -166,6 +166,22 @@ public final class IntegrationFixtures {
         return phoneId;
     }
 
+    /** Inserts or replaces a notification template; returns its key. */
+    public String notificationTemplate(String key, String body, boolean enabled) {
+        jdbc.update(
+                """
+                INSERT INTO notification_templates ("key", body, enabled)
+                VALUES (?, ?, ?)
+                ON CONFLICT ("key") DO UPDATE
+                    SET body = EXCLUDED.body, enabled = EXCLUDED.enabled,
+                        updated_at = CURRENT_TIMESTAMP
+                """,
+                key,
+                body,
+                enabled);
+        return key;
+    }
+
     public int technician(String name, String number) {
         return jdbc.queryForObject(
                 "INSERT INTO technicians (technician_name, \"number\") VALUES (?, ?) RETURNING id",

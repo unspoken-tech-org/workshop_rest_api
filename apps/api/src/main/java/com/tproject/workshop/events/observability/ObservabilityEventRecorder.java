@@ -24,18 +24,41 @@ public class ObservabilityEventRecorder {
     static final String ACTOR_ROLE = "actor.role";
 
     private final ApplicationEventPublisher publisher;
+    private final ObservabilityEventEmitter emitter;
 
     public void record(ObservabilityEventContract contract, Map<String, String> attributes) {
         try {
-            Map<String, String> enriched = new HashMap<>(attributes);
-            if (contract.allowedAttributes().contains(ACTOR_ROLE)) {
-                enriched.putIfAbsent(ACTOR_ROLE, currentActorRole());
-            }
             publisher.publishEvent(
-                    new PendingObservabilityEvent(contract, Instant.now(), Map.copyOf(enriched)));
+                    new PendingObservabilityEvent(
+                            contract, Instant.now(), enriched(contract, attributes)));
         } catch (RuntimeException e) {
             log.warn("Observability event not recorded: {}", contract.name());
         }
+    }
+
+    /**
+     * Writes the event right away instead of waiting for a commit. For facts decided outside a
+     * transaction (an already sent WhatsApp message, a scheduled session probe) there is no commit
+     * callback, so deferring would drop them. Never throws.
+     */
+    public void recordImmediately(
+            ObservabilityEventContract contract, Map<String, String> attributes) {
+        try {
+            emitter.emit(
+                    new ObservabilityEvent(
+                            contract, Instant.now(), enriched(contract, attributes)));
+        } catch (RuntimeException e) {
+            log.warn("Observability event not recorded: {}", contract.name());
+        }
+    }
+
+    private static Map<String, String> enriched(
+            ObservabilityEventContract contract, Map<String, String> attributes) {
+        Map<String, String> enriched = new HashMap<>(attributes);
+        if (contract.allowedAttributes().contains(ACTOR_ROLE)) {
+            enriched.putIfAbsent(ACTOR_ROLE, currentActorRole());
+        }
+        return Map.copyOf(enriched);
     }
 
     static String currentActorRole() {

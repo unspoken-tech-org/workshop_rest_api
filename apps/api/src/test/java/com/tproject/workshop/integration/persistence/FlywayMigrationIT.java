@@ -3,11 +3,13 @@ package com.tproject.workshop.integration.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.tproject.workshop.enums.NotificationTemplateKey;
 import com.tproject.workshop.integration.support.AbstractIntegrationTest;
 import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.MigrationInfo;
@@ -299,6 +301,105 @@ class FlywayMigrationIT extends AbstractIntegrationTest {
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
+    @Test
+    void shouldCreateDeviceHistoryStatusIndexWhenMigratingThroughV23() {
+        recreateIsolatedSchema();
+        configureFlyway("22").migrate();
+        seedBaselineRowsInIsolatedSchema();
+
+        configureFlyway(MigrationVersion.LATEST.getVersion()).migrate();
+
+        assertThat(indexDefinition("ix_device_history_device_field_date"))
+                .contains("CREATE INDEX", "(id_device, field_name, history_date DESC)");
+    }
+
+    @Test
+    void shouldSeedNotificationTemplatesAndContactMetadataWhenMigratingThroughV24() {
+        recreateIsolatedSchema();
+        configureFlyway("22").migrate();
+        seedBaselineRowsInIsolatedSchema();
+        jdbcTemplate.update(
+                "INSERT INTO "
+                        + TEST_SCHEMA
+                        + ".technicians (id, technician_name, number) VALUES (1, 'Tecnico Migracao', 'T100')");
+        jdbcTemplate.update(
+                "INSERT INTO "
+                        + TEST_SCHEMA
+                        + ".customer_contact (id, id_device, id_technician, phone, type, has_made_contact,"
+                        + " last_contact, conversation, device_status) VALUES"
+                        + " (1, 1, 1, '44999990001', 'ligacao', false,"
+                        + " TIMESTAMP '2026-11-01 10:00:00', 'Contato legado', 'NOVO')");
+
+        configureFlyway(MigrationVersion.LATEST.getVersion()).migrate();
+
+        assertThat(columnExists("notification_templates", "body")).isTrue();
+        assertThat(columnExists("customer_contact", "phone_id")).isTrue();
+        assertThat(columnExists("customer_contact", "automated")).isTrue();
+        assertThat(columnExists("customer_contact", "delivery_status")).isTrue();
+
+        assertThat(
+                        jdbcTemplate.queryForObject(
+                                "SELECT count(*) FROM " + TEST_SCHEMA + ".notification_templates",
+                                Integer.class))
+                .isEqualTo(2);
+        assertThat(templateBody("SERVICE_ORDER_CREATED"))
+                .isEqualTo(NotificationTemplateKey.SERVICE_ORDER_CREATED.defaultBody());
+        assertThat(templateBody("SERVICE_ORDER_READY"))
+                .isEqualTo(NotificationTemplateKey.SERVICE_ORDER_READY.defaultBody());
+        // Automations start disabled: the user opts in before any message is sent.
+        assertThat(templateEnabled("SERVICE_ORDER_CREATED")).isFalse();
+        assertThat(templateEnabled("SERVICE_ORDER_READY")).isFalse();
+        assertThat(columnDefault("notification_templates", "enabled")).isEqualTo("false");
+
+        Map<String, Object> legacyContact =
+                jdbcTemplate.queryForMap(
+                        "SELECT phone_id, automated, delivery_status FROM "
+                                + TEST_SCHEMA
+                                + ".customer_contact WHERE id = 1");
+        assertThat(legacyContact.get("phone_id")).isNull();
+        assertThat(legacyContact.get("automated")).isEqualTo(false);
+        assertThat(legacyContact.get("delivery_status")).isEqualTo("MANUAL");
+
+        // The optional link keeps referential integrity and survives the phone deletion.
+        jdbcTemplate.update(
+                "UPDATE " + TEST_SCHEMA + ".customer_contact SET phone_id = 1 WHERE id = 1");
+        jdbcTemplate.update("DELETE FROM " + TEST_SCHEMA + ".phones WHERE id = 1");
+        assertThat(
+                        jdbcTemplate.queryForObject(
+                                "SELECT phone_id FROM "
+                                        + TEST_SCHEMA
+                                        + ".customer_contact WHERE id = 1",
+                                Integer.class))
+                .isNull();
+    }
+
+    private String templateBody(String key) {
+        return jdbcTemplate.queryForObject(
+                "SELECT body FROM " + TEST_SCHEMA + ".notification_templates WHERE \"key\" = ?",
+                String.class,
+                key);
+    }
+
+    private boolean templateEnabled(String key) {
+        return Boolean.TRUE.equals(
+                jdbcTemplate.queryForObject(
+                        "SELECT enabled FROM "
+                                + TEST_SCHEMA
+                                + ".notification_templates WHERE \"key\" = ?",
+                        Boolean.class,
+                        key));
+    }
+
+    private String columnDefault(String tableName, String columnName) {
+        return jdbcTemplate.queryForObject(
+                "SELECT column_default FROM information_schema.columns"
+                        + " WHERE table_schema = ? AND table_name = ? AND column_name = ?",
+                String.class,
+                TEST_SCHEMA,
+                tableName,
+                columnName);
+    }
+
     private boolean isNullable(String columnName) {
         return "YES"
                 .equals(
@@ -312,13 +413,17 @@ class FlywayMigrationIT extends AbstractIntegrationTest {
     }
 
     private boolean columnExists(String columnName) {
+        return columnExists("customers", columnName);
+    }
+
+    private boolean columnExists(String tableName, String columnName) {
         Integer count =
                 jdbcTemplate.queryForObject(
                         "SELECT count(*) FROM information_schema.columns"
-                                + " WHERE table_schema = ? AND table_name = 'customers'"
-                                + " AND column_name = ?",
+                                + " WHERE table_schema = ? AND table_name = ? AND column_name = ?",
                         Integer.class,
                         TEST_SCHEMA,
+                        tableName,
                         columnName);
         return count != null && count > 0;
     }

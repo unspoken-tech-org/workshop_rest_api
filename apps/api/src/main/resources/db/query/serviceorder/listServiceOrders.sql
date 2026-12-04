@@ -5,7 +5,8 @@
 --   :PHONE_FULL / :DOCUMENT          a phone equal to the digits or the exact CPF/CNPJ (either);
 --   :TEXT_QUERY                      each word fuzzy over customer name, type and brand.
 -- Model, label and serial number are not searchable. Stored phones and documents are compared
--- without punctuation. Same filters as /v1/device/filter plus technician.
+-- without punctuation. Same filters as /v1/device/filter plus technician and the operational
+-- alert filter (same criteria and thresholds as serviceorder/operationalAlerts.sql).
 SELECT o.id,
        'OS-' || o.id AS code,
        cd.id AS customer_device_id,
@@ -44,6 +45,28 @@ WHERE (COALESCE(array_length(:STATUS::text[], 1), 0) = 0 OR o.device_status = AN
   AND (COALESCE(array_length(:DEVICE_BRANDS::int[], 1), 0) = 0 OR b.id = ANY(:DEVICE_BRANDS::int[]))
   AND (:INITIAL_ENTRY_DATE::date IS NULL OR o.entry_date >= :INITIAL_ENTRY_DATE::date)
   AND (:FINAL_ENTRY_DATE::date IS NULL OR o.entry_date < :FINAL_ENTRY_DATE::date + 1)
+  AND (:ALERT::text IS NULL
+       OR (:ALERT::text = 'READY_AWAITING_PICKUP'
+           AND o.device_status = 'PRONTO'
+           AND o.departure_date IS NULL
+           AND COALESCE(
+                   (SELECT MAX(h.history_date)
+                    FROM device_history h
+                    WHERE h.id_device = o.id
+                      AND h.field_name = 'device_status'
+                      AND h.new_value = 'PRONTO'),
+                   o.last_update,
+                   o.created_at)
+               < CURRENT_TIMESTAMP - make_interval(days => :READY_DAYS::int))
+       OR (:ALERT::text = 'WITHOUT_CONTACT'
+           AND o.device_status IN ('AGUARDANDO', 'NAO_APROVADO')
+           AND COALESCE(
+                   (SELECT MAX(cc.last_contact)
+                    FROM customer_contact cc
+                    WHERE cc.id_device = o.id
+                      AND cc.delivery_status <> 'FAILED'),
+                   o.entry_date)
+               < CURRENT_TIMESTAMP - make_interval(days => :NO_CONTACT_DAYS::int)))
   AND (:ORDER_ID::int IS NULL OR o.id = :ORDER_ID::int)
   AND (:CUSTOMER_DEVICE_ID::int IS NULL OR cd.id = :CUSTOMER_DEVICE_ID::int)
   AND (:PHONE_SUFFIX::text IS NULL

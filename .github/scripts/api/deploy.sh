@@ -59,6 +59,11 @@ mkdir -p config/secrets
 chmod 700 config/secrets
 mv "${DEPLOY_DIR}/.tmp/db_password" config/secrets/db_password
 chmod 444 config/secrets/db_password
+# Chave do WAHA: a API lê este arquivo pelo configtree. O container do WAHA recebe
+# só o sha512, exportado na invocação do Compose abaixo, então a chave em claro
+# nunca entra no Config.Env de um container (o coletor da borda lê esse valor).
+mv "${DEPLOY_DIR}/.tmp/waha_api_key" config/secrets/waha_api_key
+chmod 444 config/secrets/waha_api_key
 # Once the repository is encrypted, a deploy without the cipher would send backups
 # back to the old unencrypted path: the marker makes that deploy fail instead.
 CIPHER_MARKER=config/secrets/pgbackrest-cipher-required
@@ -275,8 +280,18 @@ if [ -f "${COMPOSE_FILE}" ]; then
 fi
 mv "${DEPLOY_DIR}/.tmp/${COMPOSE_FILE}" "${COMPOSE_FILE}"
 
-# Restart the service
-docker compose -f "${COMPOSE_FILE}" up -d --remove-orphans workshop_spring_app
+# Restart the services. waha entra junto com a API: o primeiro deploy deste Compose
+# precisa subi-lo, e a cada deploy ele confirma o hash da chave. O pareamento do
+# WhatsApp fica no volume waha_sessions, então recriar o container não pede QR.
+# O hash também fica no .env (600): um `docker compose up` posterior (manual ou do
+# rollback) interpola o mesmo valor em vez de subir o WAHA com chave vazia.
+# production.yml usa ${WAHA_API_KEY_HASH:-}, então um .env antigo sem a linha segue válido.
+WAHA_API_KEY_HASH="sha512:$(sha512sum config/secrets/waha_api_key | cut -d' ' -f1)"
+sed -i '/^WAHA_API_KEY_HASH=/d' .env
+printf 'WAHA_API_KEY_HASH=%s\n' "${WAHA_API_KEY_HASH}" >> .env
+chmod 600 .env
+WAHA_API_KEY_HASH="${WAHA_API_KEY_HASH}" \
+  docker compose -f "${COMPOSE_FILE}" up -d --remove-orphans workshop_spring_app waha
 
 # A recreated workshop-db loses the runtime-only workshop-db-metrics network that
 # the edge deploy attaches (postgres-exporter); reattach it when the network exists.

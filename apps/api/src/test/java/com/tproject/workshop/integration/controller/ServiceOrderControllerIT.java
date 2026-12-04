@@ -250,6 +250,30 @@ class ServiceOrderControllerIT extends AbstractIntegrationTest {
         }
 
         @Test
+        void shouldFilterByOperationalAlert() {
+            int readyOld = order("PRONTO");
+            statusHistory(readyOld, "APROVADO", "PRONTO", 10);
+            int readyRecent = order("PRONTO");
+            statusHistory(readyRecent, "APROVADO", "PRONTO", 2);
+
+            int waitingStale = order("AGUARDANDO");
+            entryDaysAgo(waitingStale, 10);
+            int notApprovedWithRecentContact = order("NAO_APROVADO");
+            entryDaysAgo(notApprovedWithRecentContact, 10);
+            contact(notApprovedWithRecentContact, 1);
+
+            assertThat(alertIds("READY_AWAITING_PICKUP")).containsExactly(readyOld);
+            assertThat(alertIds("WITHOUT_CONTACT")).containsExactly(waitingStale);
+            assertThat(alertIds("ready_awaiting_pickup")).containsExactly(readyOld);
+
+            given().spec(auth())
+                    .queryParam("alert", "UNKNOWN")
+                    .get(PATH)
+                    .then()
+                    .statusCode(HttpStatus.BAD_REQUEST.value());
+        }
+
+        @Test
         void shouldFindByOrderAndDeviceCodes() {
             JsonPath created = post(newDeviceBody(), HttpStatus.CREATED);
             int id = created.getInt("id");
@@ -654,6 +678,48 @@ class ServiceOrderControllerIT extends AbstractIntegrationTest {
 
     private List<Integer> ids(String q) {
         return search(q).getList("content.id", Integer.class);
+    }
+
+    private List<Integer> alertIds(String alert) {
+        return given().spec(auth())
+                .queryParam("alert", alert)
+                .get(PATH)
+                .then()
+                .statusCode(HttpStatus.OK.value())
+                .extract()
+                .jsonPath()
+                .getList("content.id", Integer.class);
+    }
+
+    private void entryDaysAgo(int orderId, int days) {
+        jdbcTemplate.update(
+                "UPDATE devices SET entry_date = CURRENT_TIMESTAMP - make_interval(days => ?)"
+                        + " WHERE id = ?",
+                days,
+                orderId);
+    }
+
+    private void statusHistory(int orderId, String oldStatus, String newStatus, int daysAgo) {
+        jdbcTemplate.update(
+                "INSERT INTO device_history (id_device, field_name, old_value, new_value,"
+                        + " history_date) VALUES (?, 'device_status', ?, ?,"
+                        + " CURRENT_TIMESTAMP - make_interval(days => ?))",
+                orderId,
+                oldStatus,
+                newStatus,
+                daysAgo);
+    }
+
+    private void contact(int orderId, int daysAgo) {
+        jdbcTemplate.update(
+                "INSERT INTO customer_contact (id_device, id_technician, phone, type,"
+                        + " has_made_contact, last_contact, conversation, device_status)"
+                        + " VALUES (?, ?, '9876543210', 'ligacao', true,"
+                        + " CURRENT_TIMESTAMP - make_interval(days => ?), 'Contato',"
+                        + " 'NAO_APROVADO')",
+                orderId,
+                technicianId,
+                daysAgo);
     }
 
     private JsonPath status(int id, String status, HttpStatus expected) {

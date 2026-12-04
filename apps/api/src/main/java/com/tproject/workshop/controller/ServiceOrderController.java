@@ -51,7 +51,8 @@ public interface ServiceOrderController {
                     "Paginated and filtered list. With q (decision 10), AP-XXXX finds the device;"
                             + " OS-XXXX, #XXXX or up to 7 digits the order; 8-9 digits a phone"
                             + " ending with them; 10-11 digits the full phone or the CPF; a valid"
-                            + " CNPJ the CNPJ; other text is fuzzy over customer, type and brand.")
+                            + " CNPJ the CNPJ; other text is fuzzy over customer, type and brand."
+                            + " The alert filter uses the same thresholds as /statistics.")
     @ApiGlobalResponses
     @ApiResponse(responseCode = "200", description = "Service orders listed")
     @GetMapping

@@ -121,6 +121,34 @@ public final class ObservabilityEventCatalog {
                     Set.of("actor.role"),
                     Set.of());
 
+    public static final ObservabilityEventContract WHATSAPP_NOTIFICATION_SENT =
+            contract(
+                    "workshop.whatsapp.notification.sent",
+                    EventSeverity.INFO,
+                    Set.of("notification.template", "delivery.origin"),
+                    Set.of("provider"));
+
+    public static final ObservabilityEventContract WHATSAPP_NOTIFICATION_FAILED =
+            contract(
+                    "workshop.whatsapp.notification.failed",
+                    EventSeverity.WARN,
+                    Set.of("notification.template", "delivery.origin", "failure.class"),
+                    Set.of("provider"));
+
+    public static final ObservabilityEventContract WHATSAPP_NOTIFICATION_SKIPPED =
+            contract(
+                    "workshop.whatsapp.notification.skipped",
+                    EventSeverity.INFO,
+                    Set.of("notification.template", "reason"),
+                    Set.of());
+
+    public static final ObservabilityEventContract WHATSAPP_SESSION_CHANGED =
+            contract(
+                    "workshop.whatsapp.session.changed",
+                    EventSeverity.INFO,
+                    Set.of("state", "previous"),
+                    Set.of("provider"));
+
     public static final ObservabilityEventContract BACKUP_COMPLETED =
             contract(
                     "workshop.backup.completed",
@@ -177,6 +205,10 @@ public final class ObservabilityEventCatalog {
                     API_KEY_DEVICE_BOUND,
                     API_KEY_REVOKED,
                     API_KEY_DEVICE_RESET,
+                    WHATSAPP_NOTIFICATION_SENT,
+                    WHATSAPP_NOTIFICATION_FAILED,
+                    WHATSAPP_NOTIFICATION_SKIPPED,
+                    WHATSAPP_SESSION_CHANGED,
                     BACKUP_COMPLETED,
                     BACKUP_FAILED,
                     DEPLOYMENT_COMPLETED,

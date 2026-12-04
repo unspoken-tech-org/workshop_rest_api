@@ -5,6 +5,36 @@ app:
   request:
     max-body-size: 1MB
 
+# Alertas operacionais (GET /v1/service-orders/statistics e filtro ?alert=).
+# Limiares em dias, configuráveis por ambiente sem alterar a imagem.
+# Envio automático de WhatsApp (8.5). Desligado por padrão: sem provider configurado os envios
+# são registrados como FAILED e o front oferece o fallback manual (wa.me).
+workshop:
+  service-order:
+    alerts:
+      ready-days: ${WORKSHOP_ALERTS_READY_DAYS:7}
+      no-contact-days: ${WORKSHOP_ALERTS_NO_CONTACT_DAYS:5}
+      discard-notice-days: ${WORKSHOP_ALERTS_DISCARD_NOTICE_DAYS:180}
+  notifications:
+    whatsapp:
+      enabled: ${WHATSAPP_NOTIFICATIONS_ENABLED:false}
+      provider: ${WHATSAPP_PROVIDER:noop}
+      # Trava de segurança para ambiente local/dev, desligada por padrão (vazio). Com
+      # dev-redirect-to preenchido, TODO envio vai para esse número de teste e a allowlist é
+      # ignorada. Sem redirect, uma dev-allowlist não vazia (lista separada por vírgula) bloqueia
+      # envios para qualquer número fora dela. Nunca ativar em PRD.
+      dev-redirect-to: ${WHATSAPP_DEV_REDIRECT_TO:}
+      dev-allowlist: ${WHATSAPP_DEV_ALLOWLIST:}
+      # Probe periódico da sessão WAHA (GET /api/sessions): alimenta o gauge
+      # workshop_whatsapp_session_up e o evento de mudança de estado. Sem WAHA, fica silencioso.
+      session-probe-enabled: ${WHATSAPP_SESSION_PROBE_ENABLED:true}
+      waha:
+        base-url: ${WAHA_BASE_URL:}
+        session: ${WAHA_SESSION:default}
+        api-key: ${WAHA_API_KEY:}
+        connect-timeout: ${WAHA_CONNECT_TIMEOUT:PT3S}
+        read-timeout: ${WAHA_READ_TIMEOUT:PT10S}
+
 spring:
   application:
     name: ${OTEL_SERVICE_NAME:workshop-api}

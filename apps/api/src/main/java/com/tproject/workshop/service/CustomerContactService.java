@@ -4,6 +4,7 @@ import com.tproject.workshop.dto.contact.CustomerContactInputDto;
 import com.tproject.workshop.dto.contact.CustomerContactOutputDto;
 import com.tproject.workshop.dto.technician.TechnicianResponseDto;
 import com.tproject.workshop.enums.ContactChannel;
+import com.tproject.workshop.enums.ContactDeliveryStatus;
 import com.tproject.workshop.enums.DeviceStatusEnum;
 import com.tproject.workshop.events.observability.ObservabilityEventCatalog;
 import com.tproject.workshop.events.observability.ObservabilityEventContract;
@@ -11,7 +12,10 @@ import com.tproject.workshop.events.observability.ObservabilityEventRecorder;
 import com.tproject.workshop.exception.BadRequestException;
 import com.tproject.workshop.exception.NotFoundException;
 import com.tproject.workshop.model.CustomerContact;
+import com.tproject.workshop.model.CustomerPhoneId;
+import com.tproject.workshop.model.Phone;
 import com.tproject.workshop.repository.CustomerContactRepository;
+import com.tproject.workshop.repository.CustomerPhoneRepository;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -33,6 +37,7 @@ public class CustomerContactService {
     private final ServiceOrderCommands serviceOrderCommands;
     private final TechnicianService technicianService;
     private final PhoneService phoneService;
+    private final CustomerPhoneRepository customerPhoneRepository;
     private final ObservabilityEventRecorder eventRecorder;
     private final Clock clock;
 
@@ -41,11 +46,15 @@ public class CustomerContactService {
         TechnicianResponseDto technician = technicianService.findByIdDto(contact.technicianId());
         DeviceStatusEnum status = contact.deviceStatus();
         Optional<ContactChannel> channel = ContactChannel.fromNullable(contact.contactType());
-        validatePhoneIfNeeded(channel.orElse(null), contact.phoneNumber());
+        Phone linkedPhone = resolveLinkedPhone(contact.phoneId(), contact.deviceId());
+        String phoneNumber = linkedPhone != null ? linkedPhone.getNumber() : contact.phoneNumber();
+        validatePhoneIfNeeded(channel.orElse(null), phoneNumber);
         serviceOrderCommands.ensureOpenForContact(contact.deviceId());
 
         CustomerContact newContact = new CustomerContact();
-        mapContactFields(newContact, contact, channel.orElse(null), status);
+        newContact.setAutomated(false);
+        newContact.setDeliveryStatus(ContactDeliveryStatus.MANUAL);
+        mapContactFields(newContact, contact, phoneNumber, channel.orElse(null), status);
         CustomerContact saved = customerContactRepository.save(newContact);
         updateDeviceStatusIfLatestContact(saved);
         recordContact(
@@ -68,13 +77,15 @@ public class CustomerContactService {
         TechnicianResponseDto technician = technicianService.findByIdDto(contact.technicianId());
         DeviceStatusEnum status = contact.deviceStatus();
         Optional<ContactChannel> channel = ContactChannel.fromNullable(contact.contactType());
-        validatePhoneIfNeeded(channel.orElse(null), contact.phoneNumber());
+        Phone linkedPhone = resolveLinkedPhone(contact.phoneId(), contact.deviceId());
+        String phoneNumber = linkedPhone != null ? linkedPhone.getNumber() : contact.phoneNumber();
+        validatePhoneIfNeeded(channel.orElse(null), phoneNumber);
         serviceOrderCommands.ensureOpenForContact(existingContact.getDeviceId());
         if (existingContact.getDeviceId() != contact.deviceId()) {
             serviceOrderCommands.ensureOpenForContact(contact.deviceId());
         }
 
-        mapContactFields(existingContact, contact, channel.orElse(null), status);
+        mapContactFields(existingContact, contact, phoneNumber, channel.orElse(null), status);
         CustomerContact saved = customerContactRepository.save(existingContact);
         if (previousStatus != status) {
             updateDeviceStatusIfLatestContact(saved);
@@ -89,6 +100,42 @@ public class CustomerContactService {
     }
 
     /**
+     * Fallback manual de um envio automático que falhou: o técnico enviou a mensagem por fora
+     * (wa.me). O contato passa a MANUAL, deixa de ser automatizado e vira o último contato da OS.
+     */
+    @Transactional
+    public CustomerContactOutputDto markSentManually(int id) {
+        CustomerContact contact =
+                customerContactRepository
+                        .findById(id)
+                        .orElseThrow(() -> NotFoundException.of("Contato", id));
+        if (contact.getDeliveryStatus() != ContactDeliveryStatus.FAILED) {
+            throw new BadRequestException(
+                    "Apenas contatos com envio automático falho podem ser marcados como enviados manualmente");
+        }
+        serviceOrderCommands.ensureOpenForContact(contact.getDeviceId());
+        String technicianName = technicianNameOf(contact.getTechnicianId());
+
+        contact.setDeliveryStatus(ContactDeliveryStatus.MANUAL);
+        contact.setAutomated(false);
+        contact.setHasMadeContact(true);
+        contact.setLastContact(Timestamp.valueOf(LocalDateTime.now(clock)));
+        CustomerContact saved = customerContactRepository.save(contact);
+        recordContact(
+                ObservabilityEventCatalog.CUSTOMER_CONTACT_UPDATED,
+                ContactChannel.fromNullable(saved.getType()).orElse(null),
+                saved,
+                saved.getDeviceStatus());
+
+        return toDto(saved, technicianName);
+    }
+
+    /** Automated contacts of orders without a technician have no owner to show. */
+    private String technicianNameOf(Integer technicianId) {
+        return technicianId != null ? technicianService.findByIdDto(technicianId).name() : null;
+    }
+
+    /**
      * O status informado no contato representa o aparelho no momento daquele contato. Só o contato
      * mais recente (por data, com desempate pelo id) pode refletir no status atual do aparelho;
      * corrigir ou registrar um contato antigo não reverte, por exemplo, um aparelho ENTREGUE.
@@ -96,7 +143,8 @@ public class CustomerContactService {
     private void updateDeviceStatusIfLatestContact(CustomerContact contact) {
         boolean isLatestContact =
                 customerContactRepository
-                        .findFirstByDeviceIdOrderByLastContactDescIdDesc(contact.getDeviceId())
+                        .findFirstByDeviceIdAndDeliveryStatusNotOrderByLastContactDescIdDesc(
+                                contact.getDeviceId(), ContactDeliveryStatus.FAILED)
                         .map(latest -> latest.getId().equals(contact.getId()))
                         .orElse(false);
 
@@ -133,6 +181,7 @@ public class CustomerContactService {
     private void mapContactFields(
             CustomerContact contact,
             CustomerContactInputDto dto,
+            String phoneNumber,
             ContactChannel channel,
             DeviceStatusEnum status) {
         contact.setDeviceId(dto.deviceId());
@@ -140,9 +189,36 @@ public class CustomerContactService {
         contact.setHasMadeContact(dto.contactStatus());
         contact.setConversation(dto.message());
         contact.setType(channel != null ? channel.wireValue() : null);
-        contact.setPhone(dto.phoneNumber());
+        contact.setPhone(phoneNumber);
+        contact.setPhoneId(dto.phoneId());
         contact.setLastContact(parseContactDate(dto.contactDate()));
         contact.setDeviceStatus(status);
+    }
+
+    /**
+     * The link is optional and, when informed, replaces the free-text number: the registered phone
+     * is the source of truth for what was used and for the label shown on the service order.
+     */
+    /**
+     * Unknown phone is 404; the linked phone must belong to the customer of the order (400
+     * otherwise).
+     */
+    private Phone resolveLinkedPhone(Integer phoneId, int orderId) {
+        if (phoneId == null) {
+            return null;
+        }
+        Phone phone = phoneService.findById(phoneId);
+        boolean belongsToCustomer =
+                serviceOrderCommands
+                        .customerIdOf(orderId)
+                        .flatMap(customerId ->
+                                customerPhoneRepository.findById(
+                                        new CustomerPhoneId(customerId, phoneId)))
+                        .isPresent();
+        if (!belongsToCustomer) {
+            throw new BadRequestException("O telefone informado não pertence ao cliente da OS");
+        }
+        return phone;
     }
 
     private Timestamp parseContactDate(String rawDate) {
