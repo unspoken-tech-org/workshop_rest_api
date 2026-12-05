@@ -1,12 +1,12 @@
-# Releases and tags: API
+# Releases and Tags: API
 
-Política geral de branches, PRs e deploys: `../workshop-coord/GIT_AND_DEPLOY.md`.
+General branch, PR, and deploy policy: [workshop-coord/GIT_AND_DEPLOY.md](../../../workshop-coord/GIT_AND_DEPLOY.md).
 
-Never create, move or delete a tag unless the user asks. Workflows: `.github/workflows/deploy-api-qa.yml` and `.github/workflows/deploy-api-prod.yml`.
+Never create, move, or delete a tag unless the user explicitly asks. Workflows: `.github/workflows/deploy-api-qa.yml` and `.github/workflows/deploy-api-prod.yml`.
 
-- **QA:** `workflow_dispatch` em `deploy-api-qa.yml` apontando para `feature/<module-slug>` (sem obrigar tag `-rc`).
-- **Produção:** tag `vX.Y.Z` em commit já na `main` (ou `release/*`) com `ci.yml` verde → `deploy-api-prod.yml` → aprovação no Environment `production`.
-- **Semver:** minor = feature, patch = fix, major = breaking change (contrato incompatível).
-- **Migrations (Flyway):** forward-only. Sempre avisar explicitamente no PR e no release; em produção exige `allow_migrations=true` (e backup `pgBackRest < 48h`).
-- **Ordem:** a API sempre sobe antes do Front, mantendo contrato aditivo compatível com o Front 1 versão atrás (ou usando *expand/contract*).
-- `git tag -a vX.Y.Z -m "vX.Y.Z" <sha> && git push origin vX.Y.Z`.
+- **QA:** `workflow_dispatch` on `deploy-api-qa.yml` targeting `feature/<module-slug>` (or optional `vX.Y.Z-rc.N` tag).
+- **Production:** final `vX.Y.Z` tag on a commit already on `main` (or `release/*`) with green `ci.yml` → `deploy-api-prod.yml` → approval in the `production` Environment.
+- **Semver:** minor = feature, patch = fix, major = breaking change (incompatible contract).
+- **Flyway migrations:** forward-only once published to PRD. Always call out migrations explicitly in the PR and release; PRD requires `allow_migrations=true` (and a `pgBackRest` backup `< 48h`).
+- **Deploy order:** API always deploys before Front, keeping additive contracts compatible with Front 1 version behind (or using *expand/contract*).
+- **Tag command:** `git tag -a vX.Y.Z -m "vX.Y.Z" <sha> && git push origin vX.Y.Z`.
