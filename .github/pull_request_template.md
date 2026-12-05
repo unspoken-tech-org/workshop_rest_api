@@ -2,23 +2,23 @@
 
 WORKS-xx
 
-## Resumo
+## Summary
 
-<!-- O que muda e por quê, em 1–3 linhas. -->
+<!-- What changed and why, in 1–3 lines. -->
 
-## Como testar
+## How to Test
 
-<!-- Comandos (`./gradlew check`, endpoints, migrations) e passos manuais. -->
+<!-- Commands (`./gradlew check`, endpoints, migrations) and manual steps. -->
 
-## E2E impactado (obrigatório)
+## Impacted E2E (required)
 
 <!--
-Flows do e2e-maestro afetados por endpoints, campos, códigos de erro ou dados de
-seed removidos/alterados (grep em `e2e-maestro/flows/`), ou `nenhum` com a
-justificativa. Não corrija os flows neste PR: a mudança vai para a task E2E do Module.
-Para endpoints/campos alterados:
-  grep -rn "<endpoint ou campo>" ../e2e-maestro/flows/
+`e2e-maestro` flows affected by removed/changed endpoints, payload fields, error codes,
+or seed data, or `none` with justification. Do not fix E2E flows in this PR: affected
+flows belong in the Module's E2E task.
+For changed endpoints/fields (when not covered by `e2e-impactado.sh`):
+  grep -rn "<endpoint or field>" ../e2e-maestro/flows/
 -->
 
-- Flows afetados: <!-- ex.: `f30_exemplo.yaml` (`GET /api/...`, campo `x` da resposta) | nenhum — motivo -->
-- Task E2E do Module: <!-- link WORKS-xx -->
+- Affected flows: <!-- e.g. `f30_example.yaml` (`GET /api/...`, response field `x`) | none — reason -->
+- Module E2E task: <!-- link WORKS-xx -->
