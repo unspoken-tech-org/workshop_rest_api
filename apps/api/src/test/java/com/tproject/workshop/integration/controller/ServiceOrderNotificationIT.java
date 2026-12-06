@@ -295,12 +295,12 @@ class ServiceOrderNotificationIT extends AbstractIntegrationTest {
 
     private String currentStatus(int orderId) {
         return jdbcTemplate.queryForObject(
-                "SELECT device_status FROM devices WHERE id = ?", String.class, orderId);
+                "SELECT device_status FROM service_orders WHERE id = ?", String.class, orderId);
     }
 
     private List<Map<String, Object>> contactsOf(int orderId) {
         return jdbcTemplate.queryForList(
-                "SELECT * FROM customer_contact WHERE id_device = ? ORDER BY id", orderId);
+                "SELECT * FROM customer_contact WHERE id_service_order = ? ORDER BY id", orderId);
     }
 
     private List<Map<String, Object>> awaitContacts(int orderId, int expected) {

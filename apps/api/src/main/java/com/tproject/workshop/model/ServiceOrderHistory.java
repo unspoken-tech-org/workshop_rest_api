@@ -17,7 +17,7 @@ import org.hibernate.annotations.UpdateTimestamp;
 @AllArgsConstructor
 @NoArgsConstructor
 @Entity
-@Table(name = "device_history")
+@Table(name = "service_order_history")
 public class ServiceOrderHistory {
 
     public ServiceOrderHistory(
@@ -47,7 +47,7 @@ public class ServiceOrderHistory {
     private String newValue;
 
     @ManyToOne(cascade = CascadeType.MERGE, fetch = FetchType.LAZY)
-    @JoinColumn(name = "id_device")
+    @JoinColumn(name = "id_service_order")
     @ToString.Exclude
     private ServiceOrder device;
 

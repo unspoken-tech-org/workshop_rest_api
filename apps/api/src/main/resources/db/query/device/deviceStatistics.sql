@@ -20,7 +20,7 @@ last_month_counts AS (
         END AS status,
         COUNT(*) AS changes_last_month
     FROM
-        device_history
+        service_order_history
     WHERE
         history_date >= (CURRENT_TIMESTAMP - INTERVAL '1 month')
         AND field_name IN ('urgency', 'revision', 'device_status')
@@ -33,7 +33,7 @@ base_data AS (
         d.has_urgency,
         d.is_revision
     FROM
-        devices d
+        service_orders d
 ),
 total_counts AS (
     SELECT status, COUNT(*) AS total FROM base_data GROUP BY status
@@ -60,7 +60,7 @@ final_counts AS (
 last_viewed_devices AS (
     select d.id as device_id, c.id as customer_id, c."name" as customer_name, t."type", b.brand, m.model,
     d.device_status as "status", d.problem, d.observation, d.has_urgency, d.is_revision as has_revision, d.entry_date, d.departure_date
-    from devices d
+    from service_orders d
     join customer_devices cd on cd.id = d.id_customer_device
     left join customers c on cd.id_customer = c.id
     left join brands_models_types bmt on bmt.id = cd.id_brand_model_type

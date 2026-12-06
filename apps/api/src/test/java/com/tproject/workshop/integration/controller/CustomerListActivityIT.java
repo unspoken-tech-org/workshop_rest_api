@@ -67,36 +67,22 @@ class CustomerListActivityIT extends AbstractIntegrationTest {
         int firstDevice = customerDevice(withActivity);
         int secondDevice = customerDevice(withActivity);
         order(
-                withActivity,
                 firstDevice,
                 "ENTREGUE",
                 "2026-01-05 09:00:00",
                 "2026-01-10 15:00:00",
                 "2026-01-10 15:00:00");
-        order(withActivity, firstDevice, "NOVO", "2026-03-01 09:00:00", null, null);
-        order(
-                withActivity,
-                secondDevice,
-                "DESCARTADO",
-                "2026-02-01 08:00:00",
-                null,
-                "2026-02-02 10:00:00");
+        order(firstDevice, "NOVO", "2026-03-01 09:00:00", null, null);
+        order(secondDevice, "DESCARTADO", "2026-02-01 08:00:00", null, "2026-02-02 10:00:00");
 
         order(
-                deliveredWithoutDeparture,
                 customerDevice(deliveredWithoutDeparture),
                 "ENTREGUE",
                 "2025-12-01 10:00:00",
                 null,
                 "2026-01-15 10:00:00");
 
-        order(
-                deliveredWithoutDates,
-                customerDevice(deliveredWithoutDates),
-                "ENTREGUE",
-                "2026-02-20 11:00:00",
-                null,
-                null);
+        order(customerDevice(deliveredWithoutDates), "ENTREGUE", "2026-02-20 11:00:00", null, null);
 
         JsonPath activity = searchById(withActivity);
         JsonPath delivered = searchById(deliveredWithoutDeparture);
@@ -130,8 +116,7 @@ class CustomerListActivityIT extends AbstractIntegrationTest {
         String notes = "Só retira à tarde";
         jdbcTemplate.update("UPDATE customers SET notes = ? WHERE id = ?", notes, customerId);
         int customerDeviceId = customerDevice(customerId);
-        int orderId =
-                order(customerId, customerDeviceId, "NOVO", "2026-04-01 10:00:00", null, null);
+        int orderId = order(customerDeviceId, "NOVO", "2026-04-01 10:00:00", null, null);
 
         JsonPath byDevice = lookup("AP-" + customerDeviceId);
         JsonPath byOrder = lookup("OS-" + orderId);
@@ -170,7 +155,6 @@ class CustomerListActivityIT extends AbstractIntegrationTest {
     }
 
     private int order(
-            int customerId,
             int customerDeviceId,
             String status,
             String entryDate,
@@ -178,17 +162,15 @@ class CustomerListActivityIT extends AbstractIntegrationTest {
             String closedAt) {
         return jdbcTemplate.queryForObject(
                 """
-                INSERT INTO devices (id_customer, id_customer_device, id_brand_model_type,
-                    id_technician, device_status, entry_date, departure_date, closed_at, problem,
-                    budget_fee, service_value, has_urgency, is_revision, color_ids)
-                VALUES (?, ?, ?, ?, ?, ?::timestamp, ?::timestamp, ?::timestamp, 'OS de teste',
-                    0.00, 0.00, false, false, '{}'::int[])
+                INSERT INTO service_orders (id_customer_device, id_technician, device_status,
+                    entry_date, departure_date, closed_at, problem, budget_fee, service_value,
+                    has_urgency, is_revision)
+                VALUES (?, ?, ?, ?::timestamp, ?::timestamp, ?::timestamp, 'OS de teste',
+                    0.00, 0.00, false, false)
                 RETURNING id
                 """,
                 Integer.class,
-                customerId,
                 customerDeviceId,
-                brandModelTypeId,
                 technicianId,
                 status,
                 entryDate,

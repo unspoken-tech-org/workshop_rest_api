@@ -106,7 +106,7 @@ class CustomerDeviceControllerIT extends AbstractIntegrationTest {
         int deviceId = customerDeviceOf(deliveredOrder);
         Instant departure = Instant.now().minus(10, ChronoUnit.DAYS);
         jdbcTemplate.update(
-                "UPDATE devices SET departure_date = ?, closed_at = ?, warranty_days = 90 WHERE id = ?",
+                "UPDATE service_orders SET departure_date = ?, closed_at = ?, warranty_days = 90 WHERE id = ?",
                 Timestamp.from(departure),
                 Timestamp.from(departure),
                 deliveredOrder);
@@ -196,7 +196,7 @@ class CustomerDeviceControllerIT extends AbstractIntegrationTest {
 
         Integer historyCount =
                 jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM device_history WHERE id_device = ? AND field_name = 'customer_device' AND old_value = ? AND new_value = ?",
+                        "SELECT COUNT(*) FROM service_order_history WHERE id_service_order = ? AND field_name = 'customer_device' AND old_value = ? AND new_value = ?",
                         Integer.class,
                         order2,
                         String.valueOf(sourceDevice),
@@ -393,7 +393,7 @@ class CustomerDeviceControllerIT extends AbstractIntegrationTest {
     private int customerDeviceOf(int orderId) {
         Integer id =
                 jdbcTemplate.queryForObject(
-                        "SELECT id_customer_device FROM devices WHERE id = ?",
+                        "SELECT id_customer_device FROM service_orders WHERE id = ?",
                         Integer.class,
                         orderId);
         assertThat(id).isNotNull();
@@ -402,7 +402,7 @@ class CustomerDeviceControllerIT extends AbstractIntegrationTest {
 
     private void setOrderDates(int orderId, String entry, String departure) {
         jdbcTemplate.update(
-                "UPDATE devices SET entry_date = ?, departure_date = ?, closed_at = ? WHERE id = ?",
+                "UPDATE service_orders SET entry_date = ?, departure_date = ?, closed_at = ? WHERE id = ?",
                 Timestamp.valueOf(entry),
                 Timestamp.valueOf(departure),
                 Timestamp.valueOf(departure),

@@ -111,7 +111,8 @@ class GlobalExceptionHandlerLogTest {
     void shouldMapOptimisticLockingExceptionsTo409Conflict() {
         ResponseEntity<ProblemDetail> springResponse =
                 handler.handleOptimisticLockingException(
-                        new ObjectOptimisticLockingFailureException("devices", 1), request());
+                        new ObjectOptimisticLockingFailureException("service_orders", 1),
+                        request());
         ResponseEntity<ProblemDetail> jpaResponse =
                 handler.handleOptimisticLockingException(
                         new OptimisticLockException("stale"), request());

@@ -16,6 +16,9 @@ import com.tproject.workshop.events.observability.ObservabilityEventCatalog;
 import com.tproject.workshop.events.observability.ObservabilityEventRecorder;
 import com.tproject.workshop.exception.ServiceOrderConflictException;
 import com.tproject.workshop.integration.support.TestClock;
+import com.tproject.workshop.model.BrandsModelsTypes;
+import com.tproject.workshop.model.Customer;
+import com.tproject.workshop.model.CustomerDevice;
 import com.tproject.workshop.model.ServiceOrder;
 import com.tproject.workshop.model.ServiceOrderHistory;
 import com.tproject.workshop.repository.CustomerDeviceRepository;
@@ -27,6 +30,7 @@ import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -231,6 +235,24 @@ class ServiceOrderCommandsTest {
                 .isInstanceOf(ServiceOrderConflictException.class)
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.SERVICE_ORDER_CLOSED);
+    }
+
+    @Test
+    void customerIdOf_shouldReadTheCustomerOfThePhysicalDevice() {
+        Customer customer = new Customer();
+        customer.setIdCustomer(42);
+        device.assignCustomerDevice(
+                new CustomerDevice(customer, new BrandsModelsTypes(), List.of(5)));
+        stubFindById();
+
+        assertThat(commands.customerIdOf(DEVICE_ID)).contains(42);
+    }
+
+    @Test
+    void customerIdOf_shouldBeEmpty_whenTheOrderHasNoPhysicalDevice() {
+        stubFindById();
+
+        assertThat(commands.customerIdOf(DEVICE_ID)).isEmpty();
     }
 
     @Test

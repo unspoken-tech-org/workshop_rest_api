@@ -55,7 +55,7 @@ class ServiceOrderTest {
 
         assertThat(order.getDeviceStatus()).isEqualTo(DeviceStatusEnum.NOVO);
         assertThat(order.getWarrantyDays()).isEqualTo(ServiceOrder.DEFAULT_WARRANTY_DAYS);
-        assertThat(order.getCustomer().getIdCustomer()).isEqualTo(1);
+        assertThat(order.getCustomerDevice().getCustomer().getIdCustomer()).isEqualTo(1);
         assertThat(order.getDeviceHistory())
                 .extracting(ServiceOrderHistory::getFieldName, ServiceOrderHistory::getNewValue)
                 .containsExactly(tuple(DeviceHistoryFieldEnum.STATUS.getField(), "NOVO"));
@@ -237,17 +237,17 @@ class ServiceOrderTest {
     }
 
     @Test
-    void moveToCustomerDevice_shouldCopyLegacyColumnsAndRecordHistory() {
+    void moveToCustomerDevice_shouldLinkTheTargetDeviceAndRecordHistory() {
         ServiceOrder order = openOrder();
         order.getCustomerDevice().setId(10);
-        Customer customer = order.getCustomer();
+        Customer customer = order.getCustomerDevice().getCustomer();
         CustomerDevice target = new CustomerDevice(customer, new BrandsModelsTypes(), List.of(7));
         target.setId(20);
 
         order.moveToCustomerDevice(target);
 
         assertThat(order.getCustomerDevice()).isSameAs(target);
-        assertThat(order.getColorIds()).containsExactly(7);
+        assertThat(order.getCustomerDevice().getColorIds()).containsExactly(7);
         assertThat(order.getDeviceHistory())
                 .extracting(
                         ServiceOrderHistory::getFieldName,

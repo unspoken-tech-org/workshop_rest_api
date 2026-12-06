@@ -46,7 +46,7 @@ public class Payment {
     private String receivedBy;
 
     @ManyToOne(cascade = CascadeType.MERGE, fetch = FetchType.LAZY)
-    @JoinColumn(name = "id_device")
+    @JoinColumn(name = "id_service_order")
     @ToString.Exclude
     private ServiceOrder device;
 

@@ -55,20 +55,17 @@ public class CustomerDeviceCommands {
 
     public int update(int id, CustomerDeviceUpdateRequest request) {
         CustomerDevice device = fetch(id);
-        boolean catalogChanged = false;
         if (request.typeBrandModel() != null) {
             BrandsModelsTypes bmt =
                     typeBrandModelService.createOrReturnExistentBrandModelType(
                             request.typeBrandModel());
             device.setBrandsModelsTypes(bmt);
-            catalogChanged = true;
         }
         if (request.colors() != null) {
             if (request.colors().isEmpty()) {
                 throw new BadRequestException("A lista de cores não pode ser vazia");
             }
             device.setColorIds(resolveColorIds(request.colors()));
-            catalogChanged = true;
         }
         if (request.serialNumber() != null) {
             device.setSerialNumber(trimToNull(request.serialNumber()));
@@ -80,15 +77,6 @@ public class CustomerDeviceCommands {
             device.setPhysicalNotes(trimToNull(request.physicalNotes()));
         }
         customerDeviceRepository.save(device);
-
-        if (catalogChanged) {
-            List<ServiceOrder> orders = deviceRepository.findByCustomerDeviceIdIn(List.of(id));
-            for (ServiceOrder order : orders) {
-                order.setBrandsModelsTypes(device.getBrandsModelsTypes());
-                order.setColorIds(new ArrayList<>(device.getColorIds()));
-            }
-            deviceRepository.saveAll(orders);
-        }
         return device.getId();
     }
 

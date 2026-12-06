@@ -17,7 +17,7 @@ public interface PaymentRepository extends JpaRepository<Payment, Integer> {
     @Query(
             value =
                     "SELECT COALESCE(SUM(payment_value), 0) FROM payments "
-                            + "WHERE id_device = :deviceId AND LOWER(category) = LOWER(:category)",
+                            + "WHERE id_service_order = :deviceId AND LOWER(category) = LOWER(:category)",
             nativeQuery = true)
     BigDecimal sumPaymentValueByDeviceIdAndCategory(
             @Param("deviceId") Integer deviceId, @Param("category") String category);

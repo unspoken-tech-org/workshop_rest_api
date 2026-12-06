@@ -10,8 +10,10 @@ import com.tproject.workshop.enums.ContactDeliveryStatus;
 import com.tproject.workshop.enums.DeviceStatusEnum;
 import com.tproject.workshop.enums.NotificationTemplateKey;
 import com.tproject.workshop.integration.support.TestClock;
+import com.tproject.workshop.model.BrandsModelsTypes;
 import com.tproject.workshop.model.Customer;
 import com.tproject.workshop.model.CustomerContact;
+import com.tproject.workshop.model.CustomerDevice;
 import com.tproject.workshop.model.CustomerPhone;
 import com.tproject.workshop.model.CustomerPhoneId;
 import com.tproject.workshop.model.Phone;
@@ -56,7 +58,8 @@ class AutomatedContactServiceTest {
         customer.setIdCustomer(CUSTOMER_ID);
         ServiceOrder order = new ServiceOrder();
         order.setId(ORDER_ID);
-        order.setCustomer(customer);
+        order.assignCustomerDevice(
+                new CustomerDevice(customer, new BrandsModelsTypes(), List.of()));
         order.setTechnician(technician);
         ReflectionTestUtils.setField(order, "deviceStatus", DeviceStatusEnum.PRONTO);
         return order;

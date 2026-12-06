@@ -13,8 +13,7 @@ import org.hibernate.annotations.UpdateTimestamp;
 
 /**
  * Physical device owned by a customer ({@code AP-XXXX}). Each {@link ServiceOrder} is one visit of
- * this device to the workshop. Until the contraction migration the API also copies customer,
- * type/brand/model and colors to the legacy columns of {@code devices}.
+ * this device to the workshop and reads customer, type/brand/model and colors from it.
  */
 @Getter
 @Setter

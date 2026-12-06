@@ -32,7 +32,7 @@ LEFT JOIN LATERAL (
       'entryDate', d.entry_date,
        'departureDate', d.departure_date
   ) order by d.entry_date desc), '[]'::json) AS customer_devices
-  FROM devices d
+  FROM service_orders d
   JOIN customer_devices cd on cd.id = d.id_customer_device
   LEFT JOIN brands_models_types bmt on bmt.id = cd.id_brand_model_type
   LEFT JOIN brands b on b.id = bmt.id_brand

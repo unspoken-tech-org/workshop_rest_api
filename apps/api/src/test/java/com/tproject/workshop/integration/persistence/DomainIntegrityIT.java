@@ -123,10 +123,10 @@ class DomainIntegrityIT extends AbstractIntegrationTest {
                 typesBrandsModelsService.createOrReturnExistentBrandModelType(
                         new TypeBrandModelInputDtoRecord("Celular", "Samsung", "A54"));
 
+        CustomerDevice physicalDevice =
+                customerDeviceRepository.saveAndFlush(new CustomerDevice(customer, bmt, List.of()));
         ServiceOrder device = new ServiceOrder();
-        device.setCustomer(customer);
-        device.setBrandsModelsTypes(bmt);
-        device.setColorIds(List.of());
+        device.assignCustomerDevice(physicalDevice);
         device.setProblem("Tela");
         device.setBudgetFee(BigDecimal.ZERO);
         ReflectionTestUtils.setField(device, "deviceStatus", DeviceStatusEnum.NOVO);
@@ -247,7 +247,9 @@ class DomainIntegrityIT extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("V15 should create foreign key, history timeline, and pg_trgm GIN indexes")
+    @DisplayName(
+            "V15 should create foreign key, history timeline, and pg_trgm GIN indexes (renamed by"
+                    + " V26)")
     void shouldCreateV15ForeignKeyAndTrigramIndexes() {
         List<String> existingIndexes =
                 jdbcTemplate.queryForList(
@@ -256,14 +258,12 @@ class DomainIntegrityIT extends AbstractIntegrationTest {
 
         assertThat(existingIndexes)
                 .contains(
-                        "ix_devices_id_customer",
-                        "ix_devices_id_brand_model_type",
-                        "ix_devices_id_technician",
-                        "ix_devices_last_viewed_at",
-                        "ix_device_history_id_device",
-                        "ix_device_history_history_date",
-                        "ix_payments_id_device",
-                        "ix_customer_contact_id_device_last_contact",
+                        "ix_service_orders_id_technician",
+                        "ix_service_orders_last_viewed_at",
+                        "ix_service_order_history_id_service_order",
+                        "ix_service_order_history_history_date",
+                        "ix_payments_id_service_order",
+                        "ix_customer_contact_id_service_order_last_contact",
                         "ix_customer_phones_id_phone",
                         "ix_customers_name_trgm",
                         "ix_customers_email_trgm",
@@ -291,20 +291,20 @@ class DomainIntegrityIT extends AbstractIntegrationTest {
                         "chk_payments_payment_value_positive",
                         "chk_payments_payment_type_valid",
                         "chk_payments_category_valid",
-                        "chk_devices_budget_fee_non_negative",
-                        "chk_devices_service_value_non_negative",
-                        "chk_devices_status_valid",
-                        "chk_devices_departure_after_entry");
+                        "chk_service_orders_budget_fee_non_negative",
+                        "chk_service_orders_service_value_non_negative",
+                        "chk_service_orders_status_valid",
+                        "chk_service_orders_departure_after_entry");
 
         String budgetFeeNullable =
                 jdbcTemplate.queryForObject(
                         "SELECT is_nullable FROM information_schema.columns "
-                                + "WHERE table_name = 'devices' AND column_name = 'budget_fee'",
+                                + "WHERE table_name = 'service_orders' AND column_name = 'budget_fee'",
                         String.class);
         String budgetFeeCollectedNullable =
                 jdbcTemplate.queryForObject(
                         "SELECT is_nullable FROM information_schema.columns "
-                                + "WHERE table_name = 'devices' AND column_name = 'budget_fee_collected'",
+                                + "WHERE table_name = 'service_orders' AND column_name = 'budget_fee_collected'",
                         String.class);
 
         assertThat(budgetFeeNullable).isEqualTo("NO");
