@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tproject.workshop.dto.contact.CustomerContactInputDto;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderCreateRequest;
-import com.tproject.workshop.enums.DeviceStatusEnum;
+import com.tproject.workshop.enums.ServiceOrderStatusEnum;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
@@ -33,7 +33,7 @@ class DtoValidationTest {
                         null,
                         "Mensagem",
                         true,
-                        DeviceStatusEnum.EM_ANDAMENTO,
+                        ServiceOrderStatusEnum.EM_ANDAMENTO,
                         "2026-05-01T10:00:00",
                         null);
 
@@ -49,7 +49,7 @@ class DtoValidationTest {
         ServiceOrderCreateRequest.NewDevice device =
                 new ServiceOrderCreateRequest.NewDevice(
                         1,
-                        new com.tproject.workshop.dto.device.TypeBrandModelInputDtoRecord(
+                        new com.tproject.workshop.dto.serviceorder.TypeBrandModelInputDtoRecord(
                                 "Celular", "Samsung", "A54"),
                         List.of("azul", "   "),
                         null,

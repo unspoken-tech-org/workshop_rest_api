@@ -1,16 +1,16 @@
 package com.tproject.workshop.service;
 
-import com.tproject.workshop.dto.deviceStatistics.DeviceStatisticsOutputDtoRecord;
 import com.tproject.workshop.dto.serviceorder.AccessoriesResponse;
 import com.tproject.workshop.dto.serviceorder.OperationalAlertsResponse;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderCreateRequest;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderQuery;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderResponse;
+import com.tproject.workshop.dto.serviceorder.ServiceOrderStatisticsResponse;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderStatusRequest;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderSummaryResponse;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderUpdateRequest;
-import com.tproject.workshop.enums.DeviceStatusEnum;
 import com.tproject.workshop.enums.NotificationTemplateKey;
+import com.tproject.workshop.enums.ServiceOrderStatusEnum;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -27,7 +27,7 @@ public class ServiceOrderService {
 
     private final ServiceOrderCommands commands;
     private final ServiceOrderQueries queries;
-    private final DeviceStatisticsService statisticsService;
+    private final ServiceOrderStatisticsService statisticsService;
     private final ServiceOrderNotificationService notificationService;
 
     public ServiceOrderResponse open(ServiceOrderCreateRequest request) {
@@ -62,7 +62,7 @@ public class ServiceOrderService {
         return find(orderId);
     }
 
-    public ServiceOrderResponse changeStatus(int orderId, DeviceStatusEnum status) {
+    public ServiceOrderResponse changeStatus(int orderId, ServiceOrderStatusEnum status) {
         return changeStatus(orderId, new ServiceOrderStatusRequest(status));
     }
 
@@ -75,7 +75,7 @@ public class ServiceOrderService {
     public ServiceOrderResponse changeStatus(int orderId, ServiceOrderStatusRequest request) {
         boolean changed = commands.changeStatus(orderId, request.status(), "status");
         if (changed
-                && request.status() == DeviceStatusEnum.PRONTO
+                && request.status() == ServiceOrderStatusEnum.PRONTO
                 && request.shouldNotifyCustomer()) {
             notifyNow(
                     new ServiceOrderNotificationService.Notification(
@@ -101,8 +101,8 @@ public class ServiceOrderService {
         return withWarnings(commands.setRevision(orderId, revision, originOrderId));
     }
 
-    public DeviceStatisticsOutputDtoRecord statistics() {
-        DeviceStatisticsOutputDtoRecord statistics = statisticsService.getDeviceStatistics();
+    public ServiceOrderStatisticsResponse statistics() {
+        ServiceOrderStatisticsResponse statistics = statisticsService.getStatistics();
         if (statistics == null) {
             return null;
         }

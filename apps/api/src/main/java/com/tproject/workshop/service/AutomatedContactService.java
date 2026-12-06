@@ -2,8 +2,8 @@ package com.tproject.workshop.service;
 
 import com.tproject.workshop.enums.ContactChannel;
 import com.tproject.workshop.enums.ContactDeliveryStatus;
-import com.tproject.workshop.enums.DeviceStatusEnum;
 import com.tproject.workshop.enums.NotificationTemplateKey;
+import com.tproject.workshop.enums.ServiceOrderStatusEnum;
 import com.tproject.workshop.model.CustomerContact;
 import com.tproject.workshop.model.CustomerPhone;
 import com.tproject.workshop.model.CustomerPhoneId;
@@ -13,7 +13,7 @@ import com.tproject.workshop.notification.whatsapp.WhatsAppObservability;
 import com.tproject.workshop.notification.whatsapp.WhatsAppObservability.SkipReason;
 import com.tproject.workshop.repository.CustomerContactRepository;
 import com.tproject.workshop.repository.CustomerPhoneRepository;
-import com.tproject.workshop.repository.DeviceRepository;
+import com.tproject.workshop.repository.ServiceOrderRepository;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -34,7 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class AutomatedContactService {
 
-    private final DeviceRepository deviceRepository;
+    private final ServiceOrderRepository serviceOrderRepository;
     private final CustomerPhoneRepository customerPhoneRepository;
     private final CustomerContactRepository customerContactRepository;
     private final NotificationTemplateService notificationTemplateService;
@@ -48,7 +48,7 @@ public class AutomatedContactService {
             Integer phoneId,
             String phoneNumber,
             String text,
-            DeviceStatusEnum deviceStatus) {}
+            ServiceOrderStatusEnum deviceStatus) {}
 
     /**
      * Empty when nothing must be sent: unknown order, disabled template or no rendered text. The
@@ -58,7 +58,7 @@ public class AutomatedContactService {
     @Transactional(readOnly = true)
     public Optional<Draft> prepare(
             NotificationTemplateKey key, int orderId, Integer phoneId, String customMessage) {
-        Optional<ServiceOrder> order = deviceRepository.findById(orderId);
+        Optional<ServiceOrder> order = serviceOrderRepository.findById(orderId);
         if (order.isEmpty()) {
             observability.notificationSkipped(key, SkipReason.ORDER_NOT_FOUND);
             log.warn("WhatsApp notification {} skipped: order {} not found", key, orderId);

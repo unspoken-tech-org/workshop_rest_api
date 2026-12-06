@@ -1,6 +1,6 @@
-package com.tproject.workshop.dto.device;
+package com.tproject.workshop.dto.serviceorder;
 
-import com.tproject.workshop.enums.DeviceStatusEnum;
+import com.tproject.workshop.enums.ServiceOrderStatusEnum;
 import java.time.LocalDateTime;
 import lombok.Data;
 import lombok.experimental.FieldNameConstants;
@@ -12,7 +12,7 @@ public class MinifiedDeviceTableOutputDto {
     private int deviceId;
     private int customerId;
     private String typeBrandModel;
-    private DeviceStatusEnum deviceStatus;
+    private ServiceOrderStatusEnum deviceStatus;
     private String problem;
     private boolean hasUrgency;
     private boolean revision;

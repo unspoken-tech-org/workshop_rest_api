@@ -10,8 +10,8 @@ import static org.mockito.Mockito.when;
 
 import com.tproject.workshop.dto.serviceorder.ServiceOrderResponse;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderStatusRequest;
-import com.tproject.workshop.enums.DeviceStatusEnum;
 import com.tproject.workshop.enums.NotificationTemplateKey;
+import com.tproject.workshop.enums.ServiceOrderStatusEnum;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -26,7 +26,7 @@ class ServiceOrderServiceTest {
 
     @Mock private ServiceOrderCommands commands;
     @Mock private ServiceOrderQueries queries;
-    @Mock private DeviceStatisticsService statisticsService;
+    @Mock private ServiceOrderStatisticsService statisticsService;
     @Mock private ServiceOrderNotificationService notificationService;
 
     @InjectMocks private ServiceOrderService service;
@@ -41,16 +41,18 @@ class ServiceOrderServiceTest {
     @Test
     void shouldScheduleReadyNotification_whenStatusBecomesProntoWithNotify() {
         ServiceOrderResponse response = stubFind();
-        when(commands.changeStatus(ORDER_ID, DeviceStatusEnum.PRONTO, "status")).thenReturn(true);
+        when(commands.changeStatus(ORDER_ID, ServiceOrderStatusEnum.PRONTO, "status"))
+                .thenReturn(true);
 
         ServiceOrderResponse result =
                 service.changeStatus(
                         ORDER_ID,
-                        new ServiceOrderStatusRequest(DeviceStatusEnum.PRONTO, true, 5, "Oi"));
+                        new ServiceOrderStatusRequest(
+                                ServiceOrderStatusEnum.PRONTO, true, 5, "Oi"));
 
         assertThat(result).isSameAs(response);
         var inOrder = org.mockito.Mockito.inOrder(commands, notificationService, queries);
-        inOrder.verify(commands).changeStatus(ORDER_ID, DeviceStatusEnum.PRONTO, "status");
+        inOrder.verify(commands).changeStatus(ORDER_ID, ServiceOrderStatusEnum.PRONTO, "status");
         // WORKS-20: the contact is recorded before the order is read back.
         inOrder.verify(notificationService)
                 .notifyCustomer(
@@ -62,7 +64,8 @@ class ServiceOrderServiceTest {
     void shouldNotNotify_whenNotifyCustomerIsAbsent() {
         stubFind();
 
-        service.changeStatus(ORDER_ID, new ServiceOrderStatusRequest(DeviceStatusEnum.PRONTO));
+        service.changeStatus(
+                ORDER_ID, new ServiceOrderStatusRequest(ServiceOrderStatusEnum.PRONTO));
 
         verify(notificationService, never()).notifyCustomer(any());
     }
@@ -73,7 +76,8 @@ class ServiceOrderServiceTest {
 
         service.changeStatus(
                 ORDER_ID,
-                new ServiceOrderStatusRequest(DeviceStatusEnum.EM_ANDAMENTO, true, null, null));
+                new ServiceOrderStatusRequest(
+                        ServiceOrderStatusEnum.EM_ANDAMENTO, true, null, null));
 
         verify(notificationService, never()).notifyCustomer(any());
     }
@@ -81,24 +85,27 @@ class ServiceOrderServiceTest {
     @Test
     void shouldStillAnswer_whenNotificationFails() {
         ServiceOrderResponse response = stubFind();
-        when(commands.changeStatus(ORDER_ID, DeviceStatusEnum.PRONTO, "status")).thenReturn(true);
+        when(commands.changeStatus(ORDER_ID, ServiceOrderStatusEnum.PRONTO, "status"))
+                .thenReturn(true);
         doThrow(new IllegalStateException("boom")).when(notificationService).notifyCustomer(any());
 
         assertThat(
                         service.changeStatus(
                                 ORDER_ID,
                                 new ServiceOrderStatusRequest(
-                                        DeviceStatusEnum.PRONTO, true, null, null)))
+                                        ServiceOrderStatusEnum.PRONTO, true, null, null)))
                 .isSameAs(response);
     }
 
     @Test
     void shouldNotNotifyAgain_whenOrderIsAlreadyPronto() {
         stubFind();
-        when(commands.changeStatus(ORDER_ID, DeviceStatusEnum.PRONTO, "status")).thenReturn(false);
+        when(commands.changeStatus(ORDER_ID, ServiceOrderStatusEnum.PRONTO, "status"))
+                .thenReturn(false);
 
         service.changeStatus(
-                ORDER_ID, new ServiceOrderStatusRequest(DeviceStatusEnum.PRONTO, true, 5, "Oi"));
+                ORDER_ID,
+                new ServiceOrderStatusRequest(ServiceOrderStatusEnum.PRONTO, true, 5, "Oi"));
 
         verify(notificationService, never()).notifyCustomer(any());
         verify(notificationService, never()).notifyCustomerAsync(any());

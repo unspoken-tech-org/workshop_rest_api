@@ -1,13 +1,13 @@
 package com.tproject.workshop.dto.customerdevice;
 
-import com.tproject.workshop.enums.DeviceStatusEnum;
+import com.tproject.workshop.enums.ServiceOrderStatusEnum;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 
 public record CustomerDeviceOrderSummaryResponse(
         int id,
-        DeviceStatusEnum status,
+        ServiceOrderStatusEnum status,
         Instant entryDate,
         Instant departureDate,
         Instant closedAt,

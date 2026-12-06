@@ -13,7 +13,7 @@ import com.tproject.workshop.model.CustomerDevice;
 import com.tproject.workshop.model.ServiceOrder;
 import com.tproject.workshop.repository.CustomerDeviceRepository;
 import com.tproject.workshop.repository.CustomerRepository;
-import com.tproject.workshop.repository.DeviceRepository;
+import com.tproject.workshop.repository.ServiceOrderRepository;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -32,7 +32,7 @@ public class CustomerDeviceCommands {
 
     private final CustomerDeviceRepository customerDeviceRepository;
     private final CustomerRepository customerRepository;
-    private final DeviceRepository deviceRepository;
+    private final ServiceOrderRepository serviceOrderRepository;
     private final TypesBrandsModelsService typeBrandModelService;
     private final ColorService colorService;
 
@@ -110,7 +110,7 @@ public class CustomerDeviceCommands {
         allIds.add(targetId);
         allIds.addAll(distinctSourceIds);
 
-        List<ServiceOrder> allOrders = deviceRepository.findByCustomerDeviceIdIn(allIds);
+        List<ServiceOrder> allOrders = serviceOrderRepository.findByCustomerDeviceIdIn(allIds);
         Map<Integer, List<CustomerDeviceRules.Visit>> visitsByDevice =
                 allOrders.stream()
                         .collect(
@@ -146,7 +146,7 @@ public class CustomerDeviceCommands {
                 order.moveToCustomerDevice(target);
             }
         }
-        deviceRepository.saveAll(allOrders);
+        serviceOrderRepository.saveAll(allOrders);
 
         for (CustomerDevice source : sources) {
             if (isBlank(target.getLabel()) && !isBlank(source.getLabel())) {

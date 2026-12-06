@@ -23,8 +23,8 @@ import com.tproject.workshop.model.CustomerPhone;
 import com.tproject.workshop.model.Phone;
 import com.tproject.workshop.repository.CustomerPhoneRepository;
 import com.tproject.workshop.repository.CustomerRepository;
-import com.tproject.workshop.repository.DeviceRepository;
 import com.tproject.workshop.repository.PhoneRepository;
+import com.tproject.workshop.repository.ServiceOrderRepository;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -44,7 +44,7 @@ class CustomerServiceTest {
     @Mock private CustomerRepository customerRepository;
     @Mock private PhoneRepository phoneRepository;
     @Mock private CustomerPhoneRepository customerPhoneRepository;
-    @Mock private DeviceRepository deviceRepository;
+    @Mock private ServiceOrderRepository serviceOrderRepository;
     @Mock private ObservabilityEventRecorder eventRecorder;
 
     @InjectMocks private CustomerService customerService;

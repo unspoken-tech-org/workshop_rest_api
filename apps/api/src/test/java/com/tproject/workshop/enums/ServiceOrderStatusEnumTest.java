@@ -11,54 +11,55 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
-class DeviceStatusEnumTest {
+class ServiceOrderStatusEnumTest {
 
     @ParameterizedTest
     @EnumSource(
-            value = DeviceStatusEnum.class,
+            value = ServiceOrderStatusEnum.class,
             names = {"PRONTO", "APROVADO", "NAO_APROVADO", "ENTREGUE", "DESCARTADO"})
-    void shouldResetUrgencyForTerminalAndCompletedStatuses(DeviceStatusEnum status) {
+    void shouldResetUrgencyForTerminalAndCompletedStatuses(ServiceOrderStatusEnum status) {
         assertThat(status.resetsUrgency()).isTrue();
     }
 
     @ParameterizedTest
     @EnumSource(
-            value = DeviceStatusEnum.class,
+            value = ServiceOrderStatusEnum.class,
             names = {"NOVO", "EM_ANDAMENTO", "AGUARDANDO"})
-    void shouldPreserveUrgencyForOpenWorkStatuses(DeviceStatusEnum status) {
+    void shouldPreserveUrgencyForOpenWorkStatuses(ServiceOrderStatusEnum status) {
         assertThat(status.resetsUrgency()).isFalse();
     }
 
     @ParameterizedTest
     @EnumSource(
-            value = DeviceStatusEnum.class,
+            value = ServiceOrderStatusEnum.class,
             names = {"ENTREGUE", "DESCARTADO"})
-    void shouldMarkDeliveredAndDiscardedAsClosed(DeviceStatusEnum status) {
+    void shouldMarkDeliveredAndDiscardedAsClosed(ServiceOrderStatusEnum status) {
         assertThat(status.isClosed()).isTrue();
     }
 
     @ParameterizedTest
     @EnumSource(
-            value = DeviceStatusEnum.class,
+            value = ServiceOrderStatusEnum.class,
             names = {"NOVO", "EM_ANDAMENTO", "AGUARDANDO", "APROVADO", "NAO_APROVADO", "PRONTO"})
-    void shouldNotMarkOpenOrReadyStatusesAsClosed(DeviceStatusEnum status) {
+    void shouldNotMarkOpenOrReadyStatusesAsClosed(ServiceOrderStatusEnum status) {
         assertThat(status.isClosed()).isFalse();
     }
 
     @Test
     void shouldParseTrimmedAndCaseInsensitiveStatusNames() {
-        assertThat(DeviceStatusEnum.fromString("  em_andamento "))
-                .isEqualTo(DeviceStatusEnum.EM_ANDAMENTO);
-        assertThat(DeviceStatusEnum.fromString("Pronto")).isEqualTo(DeviceStatusEnum.PRONTO);
+        assertThat(ServiceOrderStatusEnum.fromString("  em_andamento "))
+                .isEqualTo(ServiceOrderStatusEnum.EM_ANDAMENTO);
+        assertThat(ServiceOrderStatusEnum.fromString("Pronto"))
+                .isEqualTo(ServiceOrderStatusEnum.PRONTO);
     }
 
     @Test
     void shouldRejectNullBlankOrUnknownStatuses() {
-        assertThatThrownBy(() -> DeviceStatusEnum.fromString(null))
+        assertThatThrownBy(() -> ServiceOrderStatusEnum.fromString(null))
                 .isInstanceOf(BadRequestException.class);
-        assertThatThrownBy(() -> DeviceStatusEnum.fromString("   "))
+        assertThatThrownBy(() -> ServiceOrderStatusEnum.fromString("   "))
                 .isInstanceOf(BadRequestException.class);
-        assertThatThrownBy(() -> DeviceStatusEnum.fromString("INVALIDO"))
+        assertThatThrownBy(() -> ServiceOrderStatusEnum.fromString("INVALIDO"))
                 .isInstanceOf(BadRequestException.class);
     }
 
@@ -67,13 +68,14 @@ class DeviceStatusEnumTest {
         ObjectMapper mapper = new ObjectMapper();
 
         String json =
-                mapper.writeValueAsString(new ServiceOrderStatusRequest(DeviceStatusEnum.PRONTO));
+                mapper.writeValueAsString(
+                        new ServiceOrderStatusRequest(ServiceOrderStatusEnum.PRONTO));
         assertThat(mapper.readTree(json).get("status").asText()).isEqualTo("PRONTO");
 
         ServiceOrderStatusRequest deserialized =
                 mapper.readValue(
                         "{\"status\":\"  em_andamento \"}", ServiceOrderStatusRequest.class);
-        assertThat(deserialized.status()).isEqualTo(DeviceStatusEnum.EM_ANDAMENTO);
+        assertThat(deserialized.status()).isEqualTo(ServiceOrderStatusEnum.EM_ANDAMENTO);
 
         assertThatThrownBy(() ->
                         mapper.readValue(

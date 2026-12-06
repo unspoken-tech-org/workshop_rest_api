@@ -2,17 +2,17 @@ package com.tproject.workshop.controller.impl;
 
 import com.tproject.workshop.controller.ServiceOrderController;
 import com.tproject.workshop.dto.PageResponse;
-import com.tproject.workshop.dto.deviceStatistics.DeviceStatisticsOutputDtoRecord;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderCreateRequest;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderDepartureDateRequest;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderQuery;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderResponse;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderRevisionRequest;
+import com.tproject.workshop.dto.serviceorder.ServiceOrderStatisticsResponse;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderStatusRequest;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderSummaryResponse;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderUpdateRequest;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderUrgencyRequest;
-import com.tproject.workshop.events.DeviceViewedEvent;
+import com.tproject.workshop.events.ServiceOrderViewedEvent;
 import com.tproject.workshop.service.ServiceOrderService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -36,14 +36,14 @@ public class ServiceOrderControllerImpl implements ServiceOrderController {
     }
 
     @Override
-    public DeviceStatisticsOutputDtoRecord statistics() {
+    public ServiceOrderStatisticsResponse statistics() {
         return service.statistics();
     }
 
     @Override
     public ServiceOrderResponse find(int id) {
         ServiceOrderResponse order = service.find(id);
-        eventPublisher.publishEvent(new DeviceViewedEvent(this, id));
+        eventPublisher.publishEvent(new ServiceOrderViewedEvent(this, id));
         return order;
     }
 

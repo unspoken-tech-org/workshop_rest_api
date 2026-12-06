@@ -156,9 +156,8 @@ apps/api/src/main/resources/db/query/
 ├── customer/
 │   ├── getCustomer.sql          # Single customer with phones (LATERAL JOIN)
 │   └── listCustomers.sql        # Paginated list with filters
-└── device/
-    ├── getDevice.sql            # Device with all relations
-    └── deviceStatistics.sql     # Aggregated metrics
+└── serviceorder/
+    └── statistics.sql           # Aggregated metrics
 ```
 
 **Advanced PostgreSQL Features Used:**
@@ -185,24 +184,16 @@ apps/api/src/main/resources/db/query/
 **Implementation:**
 
 ```java
-// Publishing event without blocking response
-@Transactional(readOnly = true)
-public DeviceOutputDto findDeviceById(int deviceId) {
-    DeviceOutputDto device = deviceRepository.findByDeviceId(deviceId);
-    eventPublisher.publishEvent(new DeviceViewedEvent(this, deviceId));
-    return device;  // Returns immediately
-}
+// Publishing event without blocking the response
+eventPublisher.publishEvent(new ServiceOrderViewedEvent(this, serviceOrderId));
 
-// Async listener handles secondary operation
-@EventListener
-@Transactional
+// Listener runs after the commit, on its own thread and transaction
+@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+@Transactional(propagation = Propagation.REQUIRES_NEW)
 @Async
-public void onDeviceViewed(DeviceViewedEvent event) {
-    Device device = deviceRepository.findById(event.getDeviceId())
-            .orElseThrow(() -> new NotFoundException("Aparelho não encontrado"));
-
-    device.setLastViewedAt(Timestamp.from(Instant.now()));
-    deviceRepository.save(device);
+public void onServiceOrderViewed(ServiceOrderViewedEvent event) {
+    serviceOrderRepository.updateLastViewedAt(
+            event.getServiceOrderId(), Timestamp.from(clock.instant()));
 }
 ```
 

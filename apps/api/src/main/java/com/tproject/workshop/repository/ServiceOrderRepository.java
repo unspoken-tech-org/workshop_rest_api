@@ -1,6 +1,6 @@
 package com.tproject.workshop.repository;
 
-import com.tproject.workshop.enums.DeviceStatusEnum;
+import com.tproject.workshop.enums.ServiceOrderStatusEnum;
 import com.tproject.workshop.model.ServiceOrder;
 import java.sql.Timestamp;
 import java.util.List;
@@ -12,17 +12,18 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 @Repository
-public interface DeviceRepository extends JpaRepository<ServiceOrder, Integer> {
+public interface ServiceOrderRepository extends JpaRepository<ServiceOrder, Integer> {
     List<ServiceOrder> findByCustomerDeviceCustomerIdCustomerOrderByEntryDateDesc(int customerId);
 
     /** Whether any order of the physical device has the status (decision 3: disposed device). */
-    boolean existsByCustomerDeviceIdAndDeviceStatus(int customerDeviceId, DeviceStatusEnum status);
+    boolean existsByCustomerDeviceIdAndDeviceStatus(
+            int customerDeviceId, ServiceOrderStatusEnum status);
 
     /** Open orders of the device (decision 3: one open order per physical device). */
     @Query(
             "SELECT COUNT(o) > 0 FROM ServiceOrder o WHERE o.customerDevice.id = :deviceId"
-                    + " AND o.deviceStatus NOT IN (com.tproject.workshop.enums.DeviceStatusEnum.ENTREGUE,"
-                    + " com.tproject.workshop.enums.DeviceStatusEnum.DESCARTADO)")
+                    + " AND o.deviceStatus NOT IN (com.tproject.workshop.enums.ServiceOrderStatusEnum.ENTREGUE,"
+                    + " com.tproject.workshop.enums.ServiceOrderStatusEnum.DESCARTADO)")
     boolean existsOpenOrder(@Param("deviceId") int customerDeviceId);
 
     /** Latest departure of another order of the device that entered before {@code entryDate}. */
@@ -51,15 +52,15 @@ public interface DeviceRepository extends JpaRepository<ServiceOrder, Integer> {
             "SELECT COUNT(o) > 0 FROM ServiceOrder o WHERE o.id <> :orderId AND ("
                     + " o.originOrder.id = :orderId OR (o.customerDevice.id = :deviceId AND ("
                     + " o.entryDate > :entryDate OR o.deviceStatus NOT IN ("
-                    + "com.tproject.workshop.enums.DeviceStatusEnum.ENTREGUE,"
-                    + " com.tproject.workshop.enums.DeviceStatusEnum.DESCARTADO))))")
+                    + "com.tproject.workshop.enums.ServiceOrderStatusEnum.ENTREGUE,"
+                    + " com.tproject.workshop.enums.ServiceOrderStatusEnum.DESCARTADO))))")
     boolean existsSubsequentOrder(
             @Param("orderId") int orderId,
             @Param("deviceId") int customerDeviceId,
             @Param("entryDate") Timestamp entryDate);
 
     Optional<ServiceOrder> findFirstByCustomerDeviceIdAndDeviceStatusOrderByDepartureDateDescIdDesc(
-            int customerDeviceId, DeviceStatusEnum status);
+            int customerDeviceId, ServiceOrderStatusEnum status);
 
     List<ServiceOrder> findByCustomerDeviceIdIn(List<Integer> customerDeviceIds);
 

@@ -2,8 +2,8 @@ package com.tproject.workshop.service;
 
 import com.tproject.workshop.dto.serviceorder.ServiceOrderCreateRequest;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderUpdateRequest;
-import com.tproject.workshop.enums.DeviceStatusEnum;
 import com.tproject.workshop.enums.PaymentCategoryEnum;
+import com.tproject.workshop.enums.ServiceOrderStatusEnum;
 import com.tproject.workshop.events.observability.ObservabilityEventCatalog;
 import com.tproject.workshop.events.observability.ObservabilityEventRecorder;
 import com.tproject.workshop.events.observability.TurnaroundBand;
@@ -19,8 +19,8 @@ import com.tproject.workshop.model.ServiceOrder;
 import com.tproject.workshop.model.Technician;
 import com.tproject.workshop.repository.CustomerDeviceRepository;
 import com.tproject.workshop.repository.CustomerRepository;
-import com.tproject.workshop.repository.DeviceRepository;
 import com.tproject.workshop.repository.PaymentRepository;
+import com.tproject.workshop.repository.ServiceOrderRepository;
 import com.tproject.workshop.repository.jdbc.ServiceOrderRepositoryJdbc;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
@@ -48,7 +48,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class ServiceOrderCommands {
 
-    private final DeviceRepository deviceRepository;
+    private final ServiceOrderRepository serviceOrderRepository;
     private final CustomerDeviceRepository customerDeviceRepository;
     private final CustomerRepository customerRepository;
     private final PaymentRepository paymentRepository;
@@ -109,7 +109,7 @@ public class ServiceOrderCommands {
                         clock.instant());
         WriteResult warnings =
                 request.revision() ? warrantyWarnings(order, origin, device.getId()) : null;
-        ServiceOrder saved = deviceRepository.save(order);
+        ServiceOrder saved = serviceOrderRepository.save(order);
         if (request.accessories() != null) {
             serviceOrderRepositoryJdbc.replaceAccessories(saved.getId(), request.accessories());
         }
@@ -128,11 +128,11 @@ public class ServiceOrderCommands {
                         .findById(customerDeviceId)
                         .orElseThrow(() ->
                                 NotFoundException.of("Aparelho do cliente", customerDeviceId));
-        if (deviceRepository.existsByCustomerDeviceIdAndDeviceStatus(
-                customerDeviceId, DeviceStatusEnum.DESCARTADO)) {
+        if (serviceOrderRepository.existsByCustomerDeviceIdAndDeviceStatus(
+                customerDeviceId, ServiceOrderStatusEnum.DESCARTADO)) {
             throw ServiceOrderConflictException.disposed(customerDeviceId);
         }
-        if (deviceRepository.existsOpenOrder(customerDeviceId)) {
+        if (serviceOrderRepository.existsOpenOrder(customerDeviceId)) {
             throw ServiceOrderConflictException.hasOpenOrder(customerDeviceId);
         }
         return device;
@@ -172,14 +172,14 @@ public class ServiceOrderCommands {
             throw new BadRequestException(
                     "A OS de origem %d pertence a outro aparelho", origin.getId());
         }
-        if (origin.getDeviceStatus() != DeviceStatusEnum.ENTREGUE) {
+        if (origin.getDeviceStatus() != ServiceOrderStatusEnum.ENTREGUE) {
             throw new BadRequestException("A OS de origem %d não está entregue", origin.getId());
         }
     }
 
     private void ensureDeliveredOrder(int customerDeviceId) {
-        if (!deviceRepository.existsByCustomerDeviceIdAndDeviceStatus(
-                customerDeviceId, DeviceStatusEnum.ENTREGUE)) {
+        if (!serviceOrderRepository.existsByCustomerDeviceIdAndDeviceStatus(
+                customerDeviceId, ServiceOrderStatusEnum.ENTREGUE)) {
             throw ServiceOrderConflictException.noPreviousDeliveredOrder(customerDeviceId);
         }
     }
@@ -193,9 +193,9 @@ public class ServiceOrderCommands {
         ServiceOrder reference =
                 Optional.ofNullable(origin)
                         .or(() ->
-                                deviceRepository
+                                serviceOrderRepository
                                         .findFirstByCustomerDeviceIdAndDeviceStatusOrderByDepartureDateDescIdDesc(
-                                                customerDeviceId, DeviceStatusEnum.ENTREGUE))
+                                                customerDeviceId, ServiceOrderStatusEnum.ENTREGUE))
                         .orElse(null);
         if (reference == null) {
             return WriteResult.of(order.getId());
@@ -241,7 +241,7 @@ public class ServiceOrderCommands {
                 technician);
         if (request.entryDate() != null) {
             Timestamp previousDeparture =
-                    deviceRepository.findPreviousDeparture(
+                    serviceOrderRepository.findPreviousDeparture(
                             order.getCustomerDevice().getId(),
                             orderId,
                             Timestamp.valueOf(request.entryDate()));
@@ -271,7 +271,7 @@ public class ServiceOrderCommands {
         ServiceOrder order = fetch(orderId);
         order.correctDepartureDate(departureDate, LocalDateTime.now(clock));
         Timestamp nextEntry =
-                deviceRepository.findNextEntry(
+                serviceOrderRepository.findNextEntry(
                         order.getCustomerDevice().getId(), orderId, order.getEntryDate());
         if (nextEntry != null && departureDate.isAfter(nextEntry.toLocalDateTime())) {
             throw new BadRequestException(
@@ -284,7 +284,7 @@ public class ServiceOrderCommands {
     public void undoClose(int orderId) {
         ServiceOrder order = fetch(orderId);
         if (order.isClosed()
-                && deviceRepository.existsSubsequentOrder(
+                && serviceOrderRepository.existsSubsequentOrder(
                         orderId, order.getCustomerDevice().getId(), order.getEntryDate())) {
             throw ServiceOrderConflictException.hasSubsequentOrder(orderId);
         }
@@ -326,7 +326,7 @@ public class ServiceOrderCommands {
     }
 
     /** Returns whether the status actually changed (a repeated status is a no-op). */
-    public boolean changeStatus(int orderId, DeviceStatusEnum newStatus, String origin) {
+    public boolean changeStatus(int orderId, ServiceOrderStatusEnum newStatus, String origin) {
         ServiceOrder order = fetch(orderId);
         return applyStatus(order, newStatus, origin);
     }
@@ -355,7 +355,7 @@ public class ServiceOrderCommands {
     }
 
     /** Status carried by the latest contact of the order (API #193). */
-    public void applyContactStatus(int orderId, DeviceStatusEnum status) {
+    public void applyContactStatus(int orderId, ServiceOrderStatusEnum status) {
         applyStatus(fetch(orderId), status, "customer_contact");
     }
 
@@ -365,13 +365,14 @@ public class ServiceOrderCommands {
     }
 
     private ServiceOrder fetch(int orderId) {
-        return deviceRepository
+        return serviceOrderRepository
                 .findById(orderId)
                 .orElseThrow(() -> NotFoundException.of("Aparelho", orderId));
     }
 
-    private boolean applyStatus(ServiceOrder order, DeviceStatusEnum newStatus, String origin) {
-        DeviceStatusEnum previous = order.getDeviceStatus();
+    private boolean applyStatus(
+            ServiceOrder order, ServiceOrderStatusEnum newStatus, String origin) {
+        ServiceOrderStatusEnum previous = order.getDeviceStatus();
         boolean previousUrgency = order.isUrgency();
         Instant now = clock.instant();
         if (!order.changeStatus(newStatus, now)) {

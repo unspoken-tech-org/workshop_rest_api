@@ -9,8 +9,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 import com.tproject.workshop.dto.serviceorder.ServiceOrderUpdateRequest;
-import com.tproject.workshop.enums.DeviceHistoryFieldEnum;
-import com.tproject.workshop.enums.DeviceStatusEnum;
+import com.tproject.workshop.enums.ServiceOrderHistoryFieldEnum;
+import com.tproject.workshop.enums.ServiceOrderStatusEnum;
 import com.tproject.workshop.errorhandling.ErrorCode;
 import com.tproject.workshop.events.observability.ObservabilityEventCatalog;
 import com.tproject.workshop.events.observability.ObservabilityEventRecorder;
@@ -23,9 +23,9 @@ import com.tproject.workshop.model.ServiceOrder;
 import com.tproject.workshop.model.ServiceOrderHistory;
 import com.tproject.workshop.repository.CustomerDeviceRepository;
 import com.tproject.workshop.repository.CustomerRepository;
-import com.tproject.workshop.repository.DeviceRepository;
 import com.tproject.workshop.repository.PaymentRepository;
-import com.tproject.workshop.support.fixtures.DeviceTestBuilder;
+import com.tproject.workshop.repository.ServiceOrderRepository;
+import com.tproject.workshop.support.fixtures.ServiceOrderTestBuilder;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -47,7 +47,7 @@ class ServiceOrderCommandsTest {
     private static final int DEVICE_ID = 1;
     private static final Timestamp NOW = Timestamp.from(TestClock.FIXED.instant());
 
-    @Mock private DeviceRepository deviceRepository;
+    @Mock private ServiceOrderRepository serviceOrderRepository;
     @Mock private CustomerRepository customerRepository;
     @Mock private CustomerDeviceRepository customerDeviceRepository;
     @Mock private PaymentRepository paymentRepository;
@@ -63,26 +63,26 @@ class ServiceOrderCommandsTest {
 
     @BeforeEach
     void setUp() {
-        device = anOrder(DeviceTestBuilder.aDevice());
+        device = anOrder(ServiceOrderTestBuilder.aDevice());
     }
 
-    private static ServiceOrder anOrder(DeviceTestBuilder builder) {
+    private static ServiceOrder anOrder(ServiceOrderTestBuilder builder) {
         return builder.withId(DEVICE_ID)
-                .withStatus(DeviceStatusEnum.EM_ANDAMENTO)
+                .withStatus(ServiceOrderStatusEnum.EM_ANDAMENTO)
                 .withBudgetFee(new BigDecimal("50.00"))
                 .withServiceValue(null)
                 .build();
     }
 
     private void stubFindById() {
-        when(deviceRepository.findById(DEVICE_ID)).thenReturn(Optional.of(device));
+        when(serviceOrderRepository.findById(DEVICE_ID)).thenReturn(Optional.of(device));
     }
 
     @Test
     void changeStatus_shouldStampClosedAtAndRecordEvents_whenOrderCloses() {
         stubFindById();
 
-        commands.changeStatus(DEVICE_ID, DeviceStatusEnum.ENTREGUE, "status");
+        commands.changeStatus(DEVICE_ID, ServiceOrderStatusEnum.ENTREGUE, "status");
 
         assertThat(device.getClosedAt()).isEqualTo(NOW);
         assertThat(device.getDepartureDate()).isEqualTo(NOW);
@@ -98,31 +98,32 @@ class ServiceOrderCommandsTest {
 
     @Test
     void changeStatus_shouldRejectReopeningClosedOrder() {
-        device = closedOrder(DeviceStatusEnum.ENTREGUE);
+        device = closedOrder(ServiceOrderStatusEnum.ENTREGUE);
         stubFindById();
 
-        assertThatThrownBy(() -> commands.changeStatus(DEVICE_ID, DeviceStatusEnum.NOVO, "status"))
+        assertThatThrownBy(() ->
+                        commands.changeStatus(DEVICE_ID, ServiceOrderStatusEnum.NOVO, "status"))
                 .isInstanceOf(ServiceOrderConflictException.class)
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.SERVICE_ORDER_CLOSED);
-        assertThat(device.getDeviceStatus()).isEqualTo(DeviceStatusEnum.ENTREGUE);
+        assertThat(device.getDeviceStatus()).isEqualTo(ServiceOrderStatusEnum.ENTREGUE);
         verifyNoInteractions(eventRecorder);
     }
 
     @Test
     void markUrgent_shouldRejectClosedOrderInsteadOfReopeningIt() {
-        device = closedOrder(DeviceStatusEnum.DESCARTADO);
+        device = closedOrder(ServiceOrderStatusEnum.DESCARTADO);
         stubFindById();
 
         assertThatThrownBy(() -> commands.markUrgent(DEVICE_ID, true))
                 .isInstanceOf(ServiceOrderConflictException.class);
-        assertThat(device.getDeviceStatus()).isEqualTo(DeviceStatusEnum.DESCARTADO);
+        assertThat(device.getDeviceStatus()).isEqualTo(ServiceOrderStatusEnum.DESCARTADO);
         assertThat(device.isUrgency()).isFalse();
     }
 
     @Test
     void markUrgent_shouldRecordOnlyWhenUrgencyChanges() {
-        device = anOrder(DeviceTestBuilder.aDevice().withUrgency(true));
+        device = anOrder(ServiceOrderTestBuilder.aDevice().withUrgency(true));
         stubFindById();
 
         commands.markUrgent(DEVICE_ID, true);
@@ -138,22 +139,25 @@ class ServiceOrderCommandsTest {
 
     @Test
     void changeStatus_shouldResetUrgencyAndKeepRevision_withUppercaseHistory() {
-        device = anOrder(DeviceTestBuilder.aDevice().withUrgency(true).withRevision(true));
+        device = anOrder(ServiceOrderTestBuilder.aDevice().withUrgency(true).withRevision(true));
         stubFindById();
 
-        commands.changeStatus(DEVICE_ID, DeviceStatusEnum.PRONTO, "status");
+        commands.changeStatus(DEVICE_ID, ServiceOrderStatusEnum.PRONTO, "status");
 
         assertThat(device.isUrgency()).isFalse();
         assertThat(device.isRevision()).isTrue();
-        assertThat(device.getDeviceStatus()).isEqualTo(DeviceStatusEnum.PRONTO);
+        assertThat(device.getDeviceStatus()).isEqualTo(ServiceOrderStatusEnum.PRONTO);
         assertThat(device.getDeviceHistory())
                 .extracting(
                         ServiceOrderHistory::getFieldName,
                         ServiceOrderHistory::getOldValue,
                         ServiceOrderHistory::getNewValue)
                 .containsExactlyInAnyOrder(
-                        tuple(DeviceHistoryFieldEnum.STATUS.getField(), "EM_ANDAMENTO", "PRONTO"),
-                        tuple(DeviceHistoryFieldEnum.URGENCY.getField(), "true", "false"));
+                        tuple(
+                                ServiceOrderHistoryFieldEnum.STATUS.getField(),
+                                "EM_ANDAMENTO",
+                                "PRONTO"),
+                        tuple(ServiceOrderHistoryFieldEnum.URGENCY.getField(), "true", "false"));
         verify(eventRecorder)
                 .record(
                         ObservabilityEventCatalog.DEVICE_URGENCY_CHANGED,
@@ -228,7 +232,7 @@ class ServiceOrderCommandsTest {
 
     @Test
     void patch_shouldRejectClosedOrder() {
-        device = closedOrder(DeviceStatusEnum.ENTREGUE);
+        device = closedOrder(ServiceOrderStatusEnum.ENTREGUE);
         stubFindById();
 
         assertThatThrownBy(() -> commands.patch(DEVICE_ID, update(null, null)))
@@ -257,7 +261,7 @@ class ServiceOrderCommandsTest {
 
     @Test
     void ensureOpenForContact_shouldRejectClosedOrder() {
-        device = closedOrder(DeviceStatusEnum.ENTREGUE);
+        device = closedOrder(ServiceOrderStatusEnum.ENTREGUE);
         stubFindById();
 
         assertThatThrownBy(() -> commands.ensureOpenForContact(DEVICE_ID))
@@ -268,9 +272,9 @@ class ServiceOrderCommandsTest {
     void applyContactStatus_shouldChangeStatusWithContactOrigin() {
         stubFindById();
 
-        commands.applyContactStatus(DEVICE_ID, DeviceStatusEnum.AGUARDANDO);
+        commands.applyContactStatus(DEVICE_ID, ServiceOrderStatusEnum.AGUARDANDO);
 
-        assertThat(device.getDeviceStatus()).isEqualTo(DeviceStatusEnum.AGUARDANDO);
+        assertThat(device.getDeviceStatus()).isEqualTo(ServiceOrderStatusEnum.AGUARDANDO);
         verify(eventRecorder)
                 .record(
                         ObservabilityEventCatalog.DEVICE_STATUS_CHANGED,
@@ -280,12 +284,12 @@ class ServiceOrderCommandsTest {
                                 "change.origin", "customer_contact"));
     }
 
-    private static ServiceOrder closedOrder(DeviceStatusEnum status) {
+    private static ServiceOrder closedOrder(ServiceOrderStatusEnum status) {
         return closedOrder(status, NOW);
     }
 
-    private static ServiceOrder closedOrder(DeviceStatusEnum status, Timestamp departure) {
-        return DeviceTestBuilder.aDevice()
+    private static ServiceOrder closedOrder(ServiceOrderStatusEnum status, Timestamp departure) {
+        return ServiceOrderTestBuilder.aDevice()
                 .withId(DEVICE_ID)
                 .withStatus(status)
                 .withBudgetFee(new BigDecimal("50.00"))

@@ -1,6 +1,6 @@
 package com.tproject.workshop.dto.contact;
 
-import com.tproject.workshop.enums.DeviceStatusEnum;
+import com.tproject.workshop.enums.ServiceOrderStatusEnum;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDateTime;
 
@@ -15,4 +15,4 @@ public record CustomerContactOutputDto(
         @Schema(example = "true") boolean hasMadeContact,
         @Schema(hidden = true) LocalDateTime lastContact,
         @Schema(example = "Aparelho pronto para retirada") String conversation,
-        @Schema(example = "NOVO, PRONTO, APROVADO") DeviceStatusEnum deviceStatus) {}
+        @Schema(example = "NOVO, PRONTO, APROVADO") ServiceOrderStatusEnum deviceStatus) {}
