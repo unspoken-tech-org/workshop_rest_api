@@ -206,7 +206,9 @@ class ServiceOrderControllerIT extends AbstractIntegrationTest {
             assertThat(second).isEqualTo(first);
             assertThat(
                             jdbcTemplate.queryForObject(
-                                    "SELECT COUNT(*) FROM devices WHERE id_customer = ?",
+                                    "SELECT COUNT(*) FROM service_orders o JOIN customer_devices cd"
+                                            + " ON cd.id = o.id_customer_device"
+                                            + " WHERE cd.id_customer = ?",
                                     Integer.class,
                                     customerId))
                     .isEqualTo(1);
@@ -282,7 +284,7 @@ class ServiceOrderControllerIT extends AbstractIntegrationTest {
             int other = fixtures.technician("Outro Tecnico", "T021");
             int byOther = order("PRONTO");
             jdbcTemplate.update(
-                    "UPDATE devices SET id_technician = ? WHERE id = ?", other, byOther);
+                    "UPDATE service_orders SET id_technician = ? WHERE id = ?", other, byOther);
 
             JsonPath page = get(PATH + "?status=NOVO&size=1&page=0", HttpStatus.OK);
             assertThat(page.getLong("totalElements")).isEqualTo(2);
@@ -452,7 +454,7 @@ class ServiceOrderControllerIT extends AbstractIntegrationTest {
         void shouldRejectChargeOnRevision() {
             int id = order("NOVO");
             jdbcTemplate.update(
-                    "UPDATE devices SET is_revision = true, budget_fee = 0, service_value = 0"
+                    "UPDATE service_orders SET is_revision = true, budget_fee = 0, service_value = 0"
                             + " WHERE id = ?",
                     id);
 
@@ -490,7 +492,7 @@ class ServiceOrderControllerIT extends AbstractIntegrationTest {
         @Test
         void shouldClearAndRestoreWarrantyAroundNaoAprovado() {
             int id = order("EM_ANDAMENTO");
-            jdbcTemplate.update("UPDATE devices SET warranty_days = 60 WHERE id = ?", id);
+            jdbcTemplate.update("UPDATE service_orders SET warranty_days = 60 WHERE id = ?", id);
 
             assertThat(status(id, "NAO_APROVADO", HttpStatus.OK).<Object>get("warrantyDays"))
                     .isNull();
@@ -522,7 +524,7 @@ class ServiceOrderControllerIT extends AbstractIntegrationTest {
             int id = order("PRONTO");
             status(id, "ENTREGUE", HttpStatus.OK);
             jdbcTemplate.update(
-                    "UPDATE devices SET closed_at = closed_at - INTERVAL '5 hours' WHERE id = ?",
+                    "UPDATE service_orders SET closed_at = closed_at - INTERVAL '5 hours' WHERE id = ?",
                     id);
 
             assertThat(
@@ -612,7 +614,8 @@ class ServiceOrderControllerIT extends AbstractIntegrationTest {
             // revision reuses the physical device.
             status(paid, "ENTREGUE", HttpStatus.OK);
             int revision = orderOnDevice(deviceOf(origin), "EM_ANDAMENTO");
-            jdbcTemplate.update("UPDATE devices SET is_revision = true WHERE id = ?", revision);
+            jdbcTemplate.update(
+                    "UPDATE service_orders SET is_revision = true WHERE id = ?", revision);
             given().spec(auth())
                     .body(
                             Map.of(
@@ -629,6 +632,75 @@ class ServiceOrderControllerIT extends AbstractIntegrationTest {
 
     // ---------------------------------------------------------------------------------------
 
+    /** WORKS-51: customer, type/brand/model and colors live only on the physical device. */
+    @Nested
+    class CustomerDeviceSource {
+
+        @Test
+        void shouldPersistOnlyTheCustomerDeviceLink_whenOpeningAndUpdatingAnOrder() {
+            JsonPath created = post(newDeviceBody(), HttpStatus.CREATED);
+            int id = created.getInt("id");
+            int customerDeviceId = created.getInt("customerDevice.id");
+
+            JsonPath updated =
+                    patch(
+                            PATH + "/" + id,
+                            Map.of("problem", "Não liga nem na tomada"),
+                            HttpStatus.OK);
+
+            assertThat(deviceOf(id)).isEqualTo(customerDeviceId);
+            assertThat(
+                            jdbcTemplate.queryForList(
+                                    "SELECT column_name FROM information_schema.columns"
+                                            + " WHERE table_schema = current_schema()"
+                                            + " AND table_name = 'service_orders'"
+                                            + " AND column_name IN ('id_customer',"
+                                            + " 'id_brand_model_type', 'color_ids')",
+                                    String.class))
+                    .isEmpty();
+            for (JsonPath order : List.of(created, updated)) {
+                assertThat(order.getInt("customer.id")).isEqualTo(customerId);
+                assertThat(order.getInt("customerDevice.id")).isEqualTo(customerDeviceId);
+                assertThat(order.getString("customerDevice.type")).isEqualTo("ventilador");
+                assertThat(order.getString("customerDevice.brand")).isEqualTo("mondial");
+                assertThat(order.getString("customerDevice.model")).isEqualTo("v40");
+                assertThat(order.getList("customerDevice.colors", String.class))
+                        .containsExactly("branco");
+            }
+            assertThat(updated.getString("problem")).isEqualTo("Não liga nem na tomada");
+        }
+
+        @Test
+        void shouldReadModelAndColorsFromTheDevice_whenTheDeviceCatalogChanges() {
+            JsonPath created = post(newDeviceBody(), HttpStatus.CREATED);
+            int id = created.getInt("id");
+            int customerDeviceId = created.getInt("customerDevice.id");
+            Long orderVersion = orderVersion(id);
+
+            patch(
+                    "/v1/customer-devices/" + customerDeviceId,
+                    Map.of(
+                            "typeBrandModel",
+                            Map.of("type", "Ventilador", "brand", "Arno", "model", "Silence"),
+                            "colors",
+                            List.of("preto", "cinza")),
+                    HttpStatus.OK);
+
+            JsonPath order = get(PATH + "/" + id, HttpStatus.OK);
+            assertThat(order.getString("customerDevice.brand")).isEqualTo("arno");
+            assertThat(order.getString("customerDevice.model")).isEqualTo("silence");
+            assertThat(order.getList("customerDevice.colors", String.class))
+                    .containsExactly("cinza", "preto");
+            // CustomerDeviceCommands no longer copies the catalog to the orders of the device.
+            assertThat(orderVersion(id)).isEqualTo(orderVersion);
+        }
+
+        private Long orderVersion(int orderId) {
+            return jdbcTemplate.queryForObject(
+                    "SELECT version FROM service_orders WHERE id = ?", Long.class, orderId);
+        }
+    }
+
     private RequestSpecification auth() {
         return getAuthenticatedSpec();
     }
@@ -641,7 +713,7 @@ class ServiceOrderControllerIT extends AbstractIntegrationTest {
     private int orderOnDevice(int customerDeviceId, String status) {
         int id = order(status);
         jdbcTemplate.update(
-                "UPDATE devices SET id_customer_device = ?, entry_date = now() WHERE id = ?",
+                "UPDATE service_orders SET id_customer_device = ?, entry_date = now() WHERE id = ?",
                 customerDeviceId,
                 id);
         return id;
@@ -650,7 +722,7 @@ class ServiceOrderControllerIT extends AbstractIntegrationTest {
     private int delivered(LocalDate departure, int warrantyDays) {
         int id = order("ENTREGUE");
         jdbcTemplate.update(
-                "UPDATE devices SET departure_date = ?::date + time '10:00', warranty_days = ?,"
+                "UPDATE service_orders SET departure_date = ?::date + time '10:00', warranty_days = ?,"
                         + " entry_date = ?::date - 5 WHERE id = ?",
                 departure.toString(),
                 warrantyDays,
@@ -661,7 +733,9 @@ class ServiceOrderControllerIT extends AbstractIntegrationTest {
 
     private int deviceOf(int orderId) {
         return jdbcTemplate.queryForObject(
-                "SELECT id_customer_device FROM devices WHERE id = ?", Integer.class, orderId);
+                "SELECT id_customer_device FROM service_orders WHERE id = ?",
+                Integer.class,
+                orderId);
     }
 
     private Map<String, Object> newDeviceBody() {
@@ -750,7 +824,7 @@ class ServiceOrderControllerIT extends AbstractIntegrationTest {
 
     private void entryDaysAgo(int orderId, int days) {
         jdbcTemplate.update(
-                "UPDATE devices SET entry_date = CURRENT_TIMESTAMP - make_interval(days => ?)"
+                "UPDATE service_orders SET entry_date = CURRENT_TIMESTAMP - make_interval(days => ?)"
                         + " WHERE id = ?",
                 days,
                 orderId);
@@ -758,7 +832,7 @@ class ServiceOrderControllerIT extends AbstractIntegrationTest {
 
     private void statusHistory(int orderId, String oldStatus, String newStatus, int daysAgo) {
         jdbcTemplate.update(
-                "INSERT INTO device_history (id_device, field_name, old_value, new_value,"
+                "INSERT INTO service_order_history (id_service_order, field_name, old_value, new_value,"
                         + " history_date) VALUES (?, 'device_status', ?, ?,"
                         + " CURRENT_TIMESTAMP - make_interval(days => ?))",
                 orderId,
@@ -769,7 +843,7 @@ class ServiceOrderControllerIT extends AbstractIntegrationTest {
 
     private void contact(int orderId, int daysAgo) {
         jdbcTemplate.update(
-                "INSERT INTO customer_contact (id_device, id_technician, phone, type,"
+                "INSERT INTO customer_contact (id_service_order, id_technician, phone, type,"
                         + " has_made_contact, last_contact, conversation, device_status)"
                         + " VALUES (?, ?, '9876543210', 'ligacao', true,"
                         + " CURRENT_TIMESTAMP - make_interval(days => ?), 'Contato',"

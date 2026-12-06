@@ -195,14 +195,18 @@ public final class IntegrationFixtures {
                 "INSERT INTO colors (color) VALUES (?) RETURNING id", Integer.class, name);
     }
 
+    /** A service order on a new physical device of the customer. */
     public int device(int customerId, int brandModelTypeId, int technicianId, String status) {
         return jdbc.queryForObject(
                 """
-                INSERT INTO devices (id_customer, id_brand_model_type, device_status,
-                    id_technician, entry_date, problem, budget_fee, service_value,
-                    has_urgency, is_revision, color_ids)
-                VALUES (?, ?, ?, ?, '2023-04-10 08:41:00', 'Problem', 50.00, 500.00,
-                    false, false, '{}'::int[])
+                WITH cd AS (
+                    INSERT INTO customer_devices (id_customer, id_brand_model_type, color_ids)
+                    VALUES (?, ?, '{}'::int[])
+                    RETURNING id)
+                INSERT INTO service_orders (id_customer_device, device_status, id_technician,
+                    entry_date, problem, budget_fee, service_value, has_urgency, is_revision)
+                SELECT cd.id, ?, ?, '2023-04-10 08:41:00', 'Problem', 50.00, 500.00, false, false
+                FROM cd
                 RETURNING id
                 """,
                 Integer.class,
@@ -214,7 +218,7 @@ public final class IntegrationFixtures {
 
     public int payment(int deviceId, String paymentType, String value, String receivedBy) {
         return jdbc.queryForObject(
-                "INSERT INTO payments (id_device, payment_date, payment_type, payment_value,"
+                "INSERT INTO payments (id_service_order, payment_date, payment_type, payment_value,"
                         + " category, received_by)"
                         + " VALUES (?, '2023-04-22 10:00:00', ?, ?::numeric, 'servicos', ?)"
                         + " RETURNING id",
@@ -229,7 +233,7 @@ public final class IntegrationFixtures {
             int deviceId, int technicianId, String lastContact, String deviceStatus) {
         return jdbc.queryForObject(
                 """
-                INSERT INTO customer_contact (id_device, id_technician, phone, type,
+                INSERT INTO customer_contact (id_service_order, id_technician, phone, type,
                     has_made_contact, last_contact, conversation, device_status)
                 VALUES (?, ?, '9876543210', 'ligacao', false, ?::timestamp,
                     'Previous contact attempt', ?)

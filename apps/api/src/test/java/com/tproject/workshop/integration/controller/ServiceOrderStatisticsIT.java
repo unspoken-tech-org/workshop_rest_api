@@ -71,14 +71,14 @@ class ServiceOrderStatisticsIT extends AbstractIntegrationTest {
         int pickedUp = order("PRONTO", 20);
         statusHistory(pickedUp, "APROVADO", "PRONTO", 10);
         jdbcTemplate.update(
-                "UPDATE devices SET departure_date = CURRENT_TIMESTAMP - INTERVAL '1 day'"
+                "UPDATE service_orders SET departure_date = CURRENT_TIMESTAMP - INTERVAL '1 day'"
                         + " WHERE id = ?",
                 pickedUp);
 
         // Legacy order without a PRONTO transition: the fallback is last_update/created_at.
         int legacyReady = order("PRONTO", 30);
         jdbcTemplate.update(
-                "UPDATE devices SET last_update = CURRENT_TIMESTAMP - INTERVAL '8 days'"
+                "UPDATE service_orders SET last_update = CURRENT_TIMESTAMP - INTERVAL '8 days'"
                         + " WHERE id = ?",
                 legacyReady);
 
@@ -137,7 +137,7 @@ class ServiceOrderStatisticsIT extends AbstractIntegrationTest {
         // Legacy order without a PRONTO transition: the fallback is last_update/created_at.
         int legacyReady = order(notebookType, "PRONTO", 12);
         jdbcTemplate.update(
-                "UPDATE devices SET last_update = CURRENT_TIMESTAMP - INTERVAL '6 days'"
+                "UPDATE service_orders SET last_update = CURRENT_TIMESTAMP - INTERVAL '6 days'"
                         + " WHERE id = ?",
                 legacyReady);
 
@@ -200,11 +200,13 @@ class ServiceOrderStatisticsIT extends AbstractIntegrationTest {
         int revision = order("NOVO", 1);
         int closedRevision = order("ENTREGUE", 1);
         int closedUrgent = order("DESCARTADO", 1);
-        jdbcTemplate.update("UPDATE devices SET has_urgency = true WHERE id = ?", urgent);
-        jdbcTemplate.update("UPDATE devices SET is_revision = true WHERE id = ?", revision);
+        jdbcTemplate.update("UPDATE service_orders SET has_urgency = true WHERE id = ?", urgent);
+        jdbcTemplate.update("UPDATE service_orders SET is_revision = true WHERE id = ?", revision);
         // Closed orders keep is_revision (decision 7) but are not counted as revision/urgent.
-        jdbcTemplate.update("UPDATE devices SET is_revision = true WHERE id = ?", closedRevision);
-        jdbcTemplate.update("UPDATE devices SET has_urgency = true WHERE id = ?", closedUrgent);
+        jdbcTemplate.update(
+                "UPDATE service_orders SET is_revision = true WHERE id = ?", closedRevision);
+        jdbcTemplate.update(
+                "UPDATE service_orders SET has_urgency = true WHERE id = ?", closedUrgent);
 
         JsonPath body = statistics();
 
@@ -245,9 +247,9 @@ class ServiceOrderStatisticsIT extends AbstractIntegrationTest {
         int older = order("NOVO", 1);
         int newer = order("NOVO", 1);
         jdbcTemplate.update(
-                "UPDATE devices SET last_viewed_at = now() - interval '2 hours' WHERE id = ?",
+                "UPDATE service_orders SET last_viewed_at = now() - interval '2 hours' WHERE id = ?",
                 older);
-        jdbcTemplate.update("UPDATE devices SET last_viewed_at = now() WHERE id = ?", newer);
+        jdbcTemplate.update("UPDATE service_orders SET last_viewed_at = now() WHERE id = ?", newer);
 
         JsonPath body = statistics();
 
@@ -272,7 +274,7 @@ class ServiceOrderStatisticsIT extends AbstractIntegrationTest {
     private int order(int brandModelTypeId, String status, int entryDaysAgo) {
         int id = fixtures.device(customerId, brandModelTypeId, technicianId, status);
         jdbcTemplate.update(
-                "UPDATE devices SET entry_date = CURRENT_TIMESTAMP - make_interval(days => ?)"
+                "UPDATE service_orders SET entry_date = CURRENT_TIMESTAMP - make_interval(days => ?)"
                         + " WHERE id = ?",
                 entryDaysAgo,
                 id);
@@ -281,7 +283,7 @@ class ServiceOrderStatisticsIT extends AbstractIntegrationTest {
 
     private void statusHistory(int orderId, String oldStatus, String newStatus, int daysAgo) {
         jdbcTemplate.update(
-                "INSERT INTO device_history (id_device, field_name, old_value, new_value,"
+                "INSERT INTO service_order_history (id_service_order, field_name, old_value, new_value,"
                         + " history_date) VALUES (?, 'device_status', ?, ?,"
                         + " CURRENT_TIMESTAMP - make_interval(days => ?))",
                 orderId,
@@ -296,7 +298,7 @@ class ServiceOrderStatisticsIT extends AbstractIntegrationTest {
 
     private void contact(int orderId, String status, int daysAgo, String deliveryStatus) {
         jdbcTemplate.update(
-                "INSERT INTO customer_contact (id_device, id_technician, phone, type,"
+                "INSERT INTO customer_contact (id_service_order, id_technician, phone, type,"
                         + " has_made_contact, last_contact, conversation, device_status, automated,"
                         + " delivery_status)"
                         + " VALUES (?, ?, '9876543210', 'ligacao', ?,"

@@ -136,7 +136,8 @@ class ServiceOrderSearchIT extends AbstractIntegrationTest {
         @DisplayName("The fuzzy text combines with the structured filters")
         void shouldCombineTextWithFilters_whenBothAreGiven() {
             jdbcTemplate.update(
-                    "UPDATE devices SET device_status = 'AGUARDANDO' WHERE id = ?", joaoOrder);
+                    "UPDATE service_orders SET device_status = 'AGUARDANDO' WHERE id = ?",
+                    joaoOrder);
 
             assertThat(
                             given().spec(getAuthenticatedSpec())
@@ -237,7 +238,8 @@ class ServiceOrderSearchIT extends AbstractIntegrationTest {
         @CsvSource({"true,1", "false,8"})
         @DisplayName("Filters by the urgency flag")
         void shouldFilterByUrgency_whenTheFlagIsGiven(boolean urgency, int expected) {
-            jdbcTemplate.update("UPDATE devices SET has_urgency = true WHERE id = ?", mariaOrder);
+            jdbcTemplate.update(
+                    "UPDATE service_orders SET has_urgency = true WHERE id = ?", mariaOrder);
 
             assertThat(filtered(Map.of("urgency", urgency)).getLong("totalElements"))
                     .isEqualTo(expected);
@@ -247,7 +249,8 @@ class ServiceOrderSearchIT extends AbstractIntegrationTest {
         @CsvSource({"true,1", "false,8"})
         @DisplayName("Filters by the revision flag")
         void shouldFilterByRevision_whenTheFlagIsGiven(boolean revision, int expected) {
-            jdbcTemplate.update("UPDATE devices SET is_revision = true WHERE id = ?", joaoOrder);
+            jdbcTemplate.update(
+                    "UPDATE service_orders SET is_revision = true WHERE id = ?", joaoOrder);
 
             assertThat(filtered(Map.of("revision", revision)).getLong("totalElements"))
                     .isEqualTo(expected);
@@ -272,7 +275,7 @@ class ServiceOrderSearchIT extends AbstractIntegrationTest {
         @DisplayName("Filters by the entry date range, both bounds included")
         void shouldFilterByEntryDateRange_whenBothBoundsAreGiven() {
             jdbcTemplate.update(
-                    "UPDATE devices SET entry_date = '2024-06-01 08:00:00' WHERE id = ?",
+                    "UPDATE service_orders SET entry_date = '2024-06-01 08:00:00' WHERE id = ?",
                     mariaOrder);
 
             assertThat(
@@ -290,7 +293,7 @@ class ServiceOrderSearchIT extends AbstractIntegrationTest {
 
         private Map<String, Object> idsOf(int orderId) {
             return jdbcTemplate.queryForMap(
-                    "SELECT bmt.id_brand, bmt.id_type FROM devices d"
+                    "SELECT bmt.id_brand, bmt.id_type FROM service_orders d"
                             + " JOIN customer_devices cd ON cd.id = d.id_customer_device"
                             + " JOIN brands_models_types bmt ON bmt.id = cd.id_brand_model_type"
                             + " WHERE d.id = ?",

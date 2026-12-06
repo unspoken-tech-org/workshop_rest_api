@@ -33,7 +33,7 @@ import org.hibernate.annotations.UpdateTimestamp;
 @NoArgsConstructor
 @FieldNameConstants(asEnum = true)
 @Entity
-@Table(name = "devices")
+@Table(name = "service_orders")
 public class ServiceOrder {
 
     @Id
@@ -79,9 +79,6 @@ public class ServiceOrder {
     @Setter(AccessLevel.NONE)
     private boolean revision;
 
-    @Column(name = "color_ids", nullable = false)
-    private List<Integer> colorIds;
-
     @UpdateTimestamp
     @Column(name = "last_update")
     private Timestamp lastUpdate;
@@ -92,11 +89,6 @@ public class ServiceOrder {
     @Version
     @Column(name = "version", nullable = false)
     private Long version = 0L;
-
-    @ManyToOne(cascade = CascadeType.MERGE, fetch = FetchType.LAZY)
-    @JoinColumn(name = "id_customer")
-    @ToString.Exclude
-    private Customer customer;
 
     @JsonIgnore
     @Enumerated(EnumType.STRING)
@@ -109,22 +101,14 @@ public class ServiceOrder {
     @ToString.Exclude
     private Technician technician;
 
-    @ManyToOne(cascade = CascadeType.MERGE, fetch = FetchType.LAZY)
-    @JoinColumn(name = "id_brand_model_type")
-    @ToString.Exclude
-    private BrandsModelsTypes brandsModelsTypes;
-
     @OneToMany(mappedBy = "device", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     @ToString.Exclude
     @Setter(AccessLevel.NONE)
     private List<ServiceOrderHistory> deviceHistory = new ArrayList<>();
 
-    /**
-     * Physical device of this visit. Null only for rows inserted without it, which the database
-     * trigger {@code trg_devices_fill_customer_device} completes.
-     */
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "id_customer_device")
+    /** Physical device of this visit: source of its customer, type/brand/model and colors. */
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "id_customer_device", nullable = false)
     @ToString.Exclude
     @Setter(AccessLevel.NONE)
     private CustomerDevice customerDevice;
@@ -222,15 +206,9 @@ public class ServiceOrder {
         return order;
     }
 
-    /**
-     * Links the physical device and copies its customer, type/brand/model and colors to the legacy
-     * columns, which the previous API image still reads until the contraction migration.
-     */
+    /** Links the physical device of this visit. */
     public void assignCustomerDevice(CustomerDevice device) {
-        this.customerDevice = device;
-        this.customer = device.getCustomer();
-        this.brandsModelsTypes = device.getBrandsModelsTypes();
-        this.colorIds = device.getColorIds();
+        this.customerDevice = Objects.requireNonNull(device, "device");
     }
 
     /** Moves the order to another physical device of the same customer (device merge). */

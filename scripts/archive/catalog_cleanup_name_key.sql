@@ -1,3 +1,5 @@
+-- ARQUIVADO (WORKS-51): limpeza unica de antes da V18, escrita para o schema anterior a V26
+-- (tabela de OS com o nome antigo). Nao rode contra um banco V26+; fica so como registro.
 -- Limpeza do catalogo (types, brands, models) ANTES da migration V18 (name_key).
 -- Plano: PLANO_SEPARACAO_APARELHO_OS, decisao 11 (Fase 0).
 --

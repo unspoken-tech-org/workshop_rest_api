@@ -23,7 +23,7 @@ public class CustomerContact {
     @Column(name = "id", updatable = false)
     private Integer id;
 
-    @Column(name = "id_device", nullable = false)
+    @Column(name = "id_service_order", nullable = false)
     private int deviceId;
 
     /** Null on automated contacts of orders without a technician (see V25). */

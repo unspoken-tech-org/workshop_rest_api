@@ -119,33 +119,29 @@ UPDATE phones
 SET number = '119' || LPAD((80000000 + (id % 9999999))::TEXT, 8, '0'),
     alias = 'QA Phone ' || id;
 
--- 5. Synchronize customer_contact with the main phone of the device owner
+-- 5. Synchronize customer_contact with the main phone of the order's customer. Since V26
+--    (WORKS-51) the order lives in service_orders and its customer comes from customer_devices.
 UPDATE customer_contact cc
 SET phone = p.number
-FROM devices d
-JOIN customer_phones cp ON cp.id_customer = d.id_customer
+FROM service_orders so
+JOIN customer_devices cd ON cd.id = so.id_customer_device
+JOIN customer_phones cp ON cp.id_customer = cd.id_customer
 JOIN phones p ON p.id = cp.id_phone
-WHERE cc.id_device = d.id AND cp.is_main = true;
+WHERE cc.id_service_order = so.id AND cp.is_main = true;
 
 -- Fallback for contacts whose customers do not have a main phone
 UPDATE customer_contact cc
 SET phone = p.number
-FROM devices d
-JOIN customer_phones cp ON cp.id_customer = d.id_customer
+FROM service_orders so
+JOIN customer_devices cd ON cd.id = so.id_customer_device
+JOIN customer_phones cp ON cp.id_customer = cd.id_customer
 JOIN phones p ON p.id = cp.id_phone
-WHERE cc.id_device = d.id AND (cc.phone IS NULL OR cc.phone NOT LIKE '119%');
+WHERE cc.id_service_order = so.id AND (cc.phone IS NULL OR cc.phone NOT LIKE '119%');
 
--- 5b. Feature 24 (V20+): regenerate the public OS tokens so production links never work in QA.
+-- 5b. Feature 24: regenerate the public OS tokens so production links never work in QA.
 -- customer_devices.label/serial_number/physical_notes describe the equipment, not the customer,
--- and stay as they are. Guarded so the script still runs on dumps taken before V20.
-DO $$
-BEGIN
-    IF EXISTS (SELECT 1 FROM information_schema.columns
-               WHERE table_name = 'devices' AND column_name = 'public_token') THEN
-        UPDATE devices SET public_token = gen_random_uuid();
-    END IF;
-END
-$$;
+-- and stay as they are. Requires a dump at V26 or later (run Flyway on older dumps first).
+UPDATE service_orders SET public_token = gen_random_uuid();
 
 -- 5c. D-14: customers.notes is free text written by the shop and may carry personal data,
 --     so it is cleared instead of restored. Guarded so the script still runs on dumps taken

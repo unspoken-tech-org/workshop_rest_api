@@ -129,10 +129,10 @@ public class AutomatedContactService {
      * first registered one).
      */
     private Optional<CustomerPhone> phoneOf(ServiceOrder order, Integer phoneId) {
-        if (order.getCustomer() == null) {
+        if (order.getCustomerDevice() == null || order.getCustomerDevice().getCustomer() == null) {
             return Optional.empty();
         }
-        int customerId = order.getCustomer().getIdCustomer();
+        int customerId = order.getCustomerDevice().getCustomer().getIdCustomer();
         if (phoneId != null) {
             Optional<CustomerPhone> requested =
                     customerPhoneRepository.findById(new CustomerPhoneId(customerId, phoneId));

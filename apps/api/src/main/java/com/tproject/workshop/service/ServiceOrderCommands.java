@@ -347,9 +347,11 @@ public class ServiceOrderCommands {
         }
     }
 
-    /** Customer of the order, or empty when the order has no customer linked. */
+    /** Customer of the order, read from its physical device. */
     public Optional<Integer> customerIdOf(int orderId) {
-        return Optional.ofNullable(fetch(orderId).getCustomer()).map(Customer::getIdCustomer);
+        return Optional.ofNullable(fetch(orderId).getCustomerDevice())
+                .map(CustomerDevice::getCustomer)
+                .map(Customer::getIdCustomer);
     }
 
     /** Status carried by the latest contact of the order (API #193). */

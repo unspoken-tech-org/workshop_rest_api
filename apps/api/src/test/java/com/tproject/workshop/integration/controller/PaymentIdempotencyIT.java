@@ -59,11 +59,17 @@ class PaymentIdempotencyIT extends AbstractIntegrationTest {
         deviceId =
                 jdbcTemplate.queryForObject(
                         """
-                        INSERT INTO devices (id_customer, id_brand_model_type, device_status,
+                        WITH cd AS (
+                            INSERT INTO customer_devices (id_customer, id_brand_model_type,
+                                color_ids)
+                            VALUES (?, ?, '{}'::int[])
+                            RETURNING id)
+                        INSERT INTO service_orders (id_customer_device, device_status,
                             id_technician, entry_date, problem, budget_fee, service_value,
-                            has_urgency, is_revision, color_ids)
-                        VALUES (?, ?, 'EM_ANDAMENTO', ?, '2023-04-10 08:41:00', 'Problem',
-                            50.00, 5000.00, false, false, '{}'::int[])
+                            has_urgency, is_revision)
+                        SELECT cd.id, 'EM_ANDAMENTO', ?, '2023-04-10 08:41:00', 'Problem',
+                            50.00, 5000.00, false, false
+                        FROM cd
                         RETURNING id
                         """,
                         Integer.class,
