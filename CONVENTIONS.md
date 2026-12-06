@@ -50,6 +50,6 @@ Violações pré-existentes no código legado estão congeladas via `FreezingArc
    - Em ITs, `Instant.now()` é aceito apenas para preparar dados ou calcular prazos de espera, nunca em assertions exatas contra o horário do servidor.
 8. **Isolamento sem ordem e sem IDs fixos:**
    - Proibido `@TestMethodOrder` / `@Order` em testes novos.
-   - Cada teste prepara o mínimo de dados que precisa via builders em `support/fixtures/` ou helper explícito, deixando o banco gerar os IDs e usando o ID retornado nas assertions (sem depender de `resetTablesSequence.sql`).
+   - Cada teste prepara o mínimo de dados que precisa via builders em `support/fixtures/` ou helper explícito, deixando o banco gerar os IDs e usando o ID retornado nas assertions (o `DatabaseCleaner` já reinicia as sequences a cada método).
 9. **Cache de contexto Spring preservado:**
    - Nunca adicionar `@DirtiesContext`, `@MockitoBean` ou `@TestPropertySource` divergente em subclasses de `AbstractIntegrationTest`, para manter 1 único contexto Spring na suíte inteira.

@@ -4,17 +4,26 @@ import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.equalTo;
 
 import com.tproject.workshop.integration.support.AbstractIntegrationTest;
+import com.tproject.workshop.support.fixtures.IntegrationFixtures;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpStatus;
-import org.springframework.test.context.jdbc.Sql;
 
 /**
  * SpringDoc is off by default (application.yml) and only the local profile turns it on, so the test
  * profile mirrors QA and PRD: no public OpenAPI or Swagger UI.
  */
-@Sql({"/test-scripts/AuthSetup.sql", "/test-scripts/resetTablesSequence.sql"})
 class SpringDocDisabledIT extends AbstractIntegrationTest {
+
+    @Autowired private ApplicationContext context;
+
+    @BeforeEach
+    void seedApiKey() {
+        new IntegrationFixtures(jdbcTemplate, context).adminApiKey();
+    }
 
     @ParameterizedTest
     @ValueSource(

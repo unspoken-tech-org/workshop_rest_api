@@ -8,21 +8,29 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.tproject.workshop.integration.support.AbstractIntegrationTest;
+import com.tproject.workshop.support.fixtures.IntegrationFixtures;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpStatus;
-import org.springframework.test.context.jdbc.Sql;
 
 /** Requests rejected by Spring Security also produce an access log (R18). */
-@Sql({"/test-scripts/AuthSetup.sql", "/test-scripts/resetTablesSequence.sql"})
 class SecurityAccessLogIT extends AbstractIntegrationTest {
+
+    @Autowired private ApplicationContext context;
 
     private final ListAppender<ILoggingEvent> appender = new ListAppender<>();
     private Logger accessLogger;
     private Level previousLevel;
+
+    @BeforeEach
+    void seedApiKey() {
+        new IntegrationFixtures(jdbcTemplate, context).serviceApiKey();
+    }
 
     @BeforeEach
     void attachAppender() {
