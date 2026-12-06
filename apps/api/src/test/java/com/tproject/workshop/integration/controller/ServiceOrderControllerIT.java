@@ -115,6 +115,18 @@ class ServiceOrderControllerIT extends AbstractIntegrationTest {
         }
 
         @Test
+        void shouldRejectDeliveredOriginWhenDeviceWasDiscardedLater() {
+            int delivered = order("ENTREGUE");
+            int device = deviceOf(delivered);
+            orderOnDevice(device, "DESCARTADO");
+            Map<String, Object> body = reentryBody(device);
+            body.put("originOrderId", delivered);
+
+            assertThat(post(body, HttpStatus.CONFLICT).getString("code"))
+                    .isEqualTo("customer-device.disposed");
+        }
+
+        @Test
         void shouldRejectRevisionWithoutDeliveredOrder() {
             Map<String, Object> body = newDeviceBody();
             body.put("revision", true);
