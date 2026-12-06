@@ -2,9 +2,19 @@
 -- Script: mask_data_qa.sql
 -- Purpose: Sensitive data anonymization (PII / LGPD), production API keys 
 --          revocation, and dynamic injection of QA API keys from Infisical.
+-- Usage:   psql -v ON_ERROR_STOP=1 -f mask_data_qa.sql   (requires schema V26+)
 -- ==============================================================================
 
 BEGIN;
+
+-- 0. Guard: the script reads the V26 names; on an older dump fail loudly instead of
+--    rolling back silently and leaving real data in QA.
+DO $$
+BEGIN
+    IF to_regclass('service_orders') IS NULL THEN
+        RAISE EXCEPTION 'mask_data_qa: dump anterior a V26; rode o Flyway antes de mascarar';
+    END IF;
+END $$;
 
 -- 1. Temporary function to generate mathematically valid CPFs (Official DV algorithm)
 CREATE OR REPLACE FUNCTION generate_valid_cpf(seq INT) RETURNS VARCHAR AS $$

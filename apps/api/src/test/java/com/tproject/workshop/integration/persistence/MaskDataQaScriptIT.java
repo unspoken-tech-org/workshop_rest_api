@@ -1,16 +1,20 @@
 package com.tproject.workshop.integration.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.tproject.workshop.integration.support.AbstractIntegrationTest;
+import com.zaxxer.hikari.HikariDataSource;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.sql.Connection;
+import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.Map;
+import java.util.Properties;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterEach;
@@ -106,6 +110,25 @@ class MaskDataQaScriptIT extends AbstractIntegrationTest {
                 .isZero();
     }
 
+    @Test
+    void shouldFailLoudly_whenRunAgainstASchemaBeforeV26() {
+        jdbcTemplate.execute("DROP SCHEMA IF EXISTS " + SCHEMA + " CASCADE");
+        jdbcTemplate.execute("CREATE SCHEMA " + SCHEMA);
+        Flyway.configure()
+                .dataSource(dataSource)
+                .locations("classpath:db/migration/postgresql")
+                .schemas(SCHEMA)
+                .defaultSchema(SCHEMA)
+                .initSql("SET search_path TO " + SCHEMA + ", public")
+                .target("25")
+                .load()
+                .migrate();
+
+        assertThatThrownBy(this::runMaskScript)
+                .isInstanceOf(SQLException.class)
+                .hasMessageContaining("dump anterior a V26");
+    }
+
     private void seed() {
         String s = SCHEMA;
         jdbcTemplate.execute(
@@ -124,15 +147,15 @@ class MaskDataQaScriptIT extends AbstractIntegrationTest {
                                 + " INSERT INTO %1$s.brands_models_types (id, id_brand, id_model,"
                                 + " id_type) VALUES (1, 1, 1, 1);"
                                 + " INSERT INTO %1$s.customer_devices (id, id_customer,"
-                                + " id_brand_model_type, color_ids) VALUES (1, 1, 1, '{}'),"
-                                + " (2, 2, 1, '{}');"
+                                + " id_brand_model_type, color_ids) VALUES (10, 1, 1, '{}'),"
+                                + " (20, 2, 1, '{}');"
                                 + " INSERT INTO %1$s.service_orders (id, id_customer_device,"
                                 + " device_status, entry_date, problem, has_urgency, is_revision,"
                                 + " public_token) VALUES"
-                                + " (1, 1, 'NOVO', now(), 'Tela', false, false, '"
+                                + " (1, 10, 'NOVO', now(), 'Tela', false, false, '"
                                 + ORIGINAL_TOKEN
                                 + "'),"
-                                + " (2, 2, 'NOVO', now(), 'Bateria', false, false,"
+                                + " (2, 20, 'NOVO', now(), 'Bateria', false, false,"
                                 + " gen_random_uuid());"
                                 + " INSERT INTO %1$s.customer_contact (id, id_service_order, phone,"
                                 + " type, last_contact, device_status) VALUES"
@@ -146,17 +169,24 @@ class MaskDataQaScriptIT extends AbstractIntegrationTest {
                         .formatted(s));
     }
 
-    /** Runs the script as psql would, with the isolated schema first on the search path. */
+    /**
+     * Runs the script as psql would: simple query protocol (statements run one by one, so the V26
+     * guard fires before later statements are analysed) on a dedicated connection, with the
+     * isolated schema alone on the search path.
+     */
     private void runMaskScript() throws IOException, SQLException {
         String script = Files.readString(maskScript());
-        try (Connection connection = dataSource.getConnection();
+        HikariDataSource pool = dataSource.unwrap(HikariDataSource.class);
+        Properties props = new Properties();
+        props.setProperty("user", pool.getUsername());
+        props.setProperty("password", pool.getPassword());
+        props.setProperty("preferQueryMode", "simple");
+        try (Connection connection = DriverManager.getConnection(pool.getJdbcUrl(), props);
                 Statement statement = connection.createStatement()) {
-            statement.execute("SET search_path TO " + SCHEMA + ", public");
-            try {
-                statement.execute(script);
-            } finally {
-                statement.execute("RESET search_path");
-            }
+            // Only the isolated schema: falling back to public (already on V26) would hide the
+            // guard.
+            statement.execute("SET search_path TO " + SCHEMA);
+            statement.execute(script);
         }
     }
 

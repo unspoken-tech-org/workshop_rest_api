@@ -514,6 +514,35 @@ class FlywayMigrationIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void shouldAbortV26_whenALegacyOrderColumnDivergesFromItsPhysicalDevice() {
+        recreateIsolatedSchema();
+        configureFlyway(LAST_VERSION_BEFORE_CONTRACTION).migrate();
+        seedCatalogRowsInIsolatedSchema();
+        jdbcTemplate.update(
+                "INSERT INTO " + TEST_SCHEMA + ".colors (id, color) VALUES (2, 'azul')");
+        jdbcTemplate.update(
+                "INSERT INTO "
+                        + TEST_SCHEMA
+                        + ".customer_devices (id, id_customer, id_brand_model_type, color_ids)"
+                        + " VALUES (10, 1, 1, '{2}')");
+        // The order still carries the old color: dropping color_ids would lose the only copy.
+        int orderId = insertV25Order(10, "EM_ANDAMENTO", "'2026-11-01 10:00'", "NULL", "NULL");
+
+        assertThatThrownBy(() -> configureFlyway(MigrationVersion.LATEST.getVersion()).migrate())
+                .hasMessageContaining("V26 abortada: 1 OS");
+
+        assertThat(ids("devices")).containsExactly(orderId);
+        assertThat(
+                        jdbcTemplate.queryForObject(
+                                "SELECT color_ids::text FROM "
+                                        + TEST_SCHEMA
+                                        + ".devices WHERE id = ?",
+                                String.class,
+                                orderId))
+                .isEqualTo("{1}");
+    }
+
+    @Test
     void shouldLeaveNoLegacyOrderNamesInTheApplicationSchemaAfterV26() {
         assertThat(legacyNamedObjects("public")).isEmpty();
     }

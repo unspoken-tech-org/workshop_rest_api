@@ -13,6 +13,27 @@
 -- sequences de identidade e as FKs (que referenciam OIDs, nao nomes). As OS abertas com data de
 -- saida ficam como estao e nenhum CHECK novo e criado.
 
+-- 0. Guardas ------------------------------------------------------------------------------------
+-- Falha rapido se outra sessao segurar as tabelas, em vez de enfileirar a API atras do lock.
+SET LOCAL lock_timeout = '5s';
+
+-- O dual-write deveria manter as colunas legadas iguais a customer_devices. Se alguma OS divergir,
+-- o DROP abaixo apagaria a unica copia do valor: aborta para decisao humana.
+DO $$
+DECLARE
+    divergent integer;
+BEGIN
+    SELECT count(*) INTO divergent
+    FROM devices d
+    JOIN customer_devices cd ON cd.id = d.id_customer_device
+    WHERE d.id_customer IS DISTINCT FROM cd.id_customer
+       OR d.id_brand_model_type IS DISTINCT FROM cd.id_brand_model_type
+       OR d.color_ids IS DISTINCT FROM cd.color_ids;
+    IF divergent > 0 THEN
+        RAISE EXCEPTION 'V26 abortada: % OS com cliente/catalogo/cores divergentes de customer_devices', divergent;
+    END IF;
+END $$;
+
 -- 1. Compatibilidade da V20 ----------------------------------------------------------------------
 DROP TRIGGER trg_devices_fill_customer_device ON devices;
 DROP FUNCTION devices_fill_customer_device();
