@@ -1,6 +1,6 @@
 package com.tproject.workshop.support.fixtures;
 
-import com.tproject.workshop.enums.DeviceStatusEnum;
+import com.tproject.workshop.enums.ServiceOrderStatusEnum;
 import com.tproject.workshop.model.CustomerContact;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
@@ -11,7 +11,7 @@ public final class CustomerContactTestBuilder {
     private Integer id = 1;
     private Integer deviceId = 1;
     private String type = "pessoalmente";
-    private DeviceStatusEnum deviceStatus = DeviceStatusEnum.EM_ANDAMENTO;
+    private ServiceOrderStatusEnum deviceStatus = ServiceOrderStatusEnum.EM_ANDAMENTO;
     private Timestamp lastContact = Timestamp.valueOf(LocalDateTime.of(2026, 1, 1, 0, 0));
 
     private CustomerContactTestBuilder() {}
@@ -30,7 +30,7 @@ public final class CustomerContactTestBuilder {
         return this;
     }
 
-    public CustomerContactTestBuilder withStatus(DeviceStatusEnum deviceStatus) {
+    public CustomerContactTestBuilder withStatus(ServiceOrderStatusEnum deviceStatus) {
         this.deviceStatus = deviceStatus;
         return this;
     }

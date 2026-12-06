@@ -3,7 +3,7 @@ package com.tproject.workshop.enums;
 import lombok.Getter;
 
 @Getter
-public enum DeviceHistoryFieldEnum {
+public enum ServiceOrderHistoryFieldEnum {
     URGENCY("urgency"),
     REVISION("revision"),
     STATUS("device_status"),
@@ -17,7 +17,7 @@ public enum DeviceHistoryFieldEnum {
 
     private final String field;
 
-    DeviceHistoryFieldEnum(String field) {
+    ServiceOrderHistoryFieldEnum(String field) {
         this.field = field;
     }
 }

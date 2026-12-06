@@ -11,8 +11,8 @@ import com.tproject.workshop.exception.NotFoundException;
 import com.tproject.workshop.exception.ServiceOrderConflictException;
 import com.tproject.workshop.model.Payment;
 import com.tproject.workshop.model.ServiceOrder;
-import com.tproject.workshop.repository.DeviceRepository;
 import com.tproject.workshop.repository.PaymentRepository;
+import com.tproject.workshop.repository.ServiceOrderRepository;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -28,7 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class PaymentService {
     private final PaymentRepository repository;
-    private final DeviceRepository deviceRepository;
+    private final ServiceOrderRepository serviceOrderRepository;
     private final ObservabilityEventRecorder eventRecorder;
     private final Clock clock;
 
@@ -36,7 +36,7 @@ public class PaymentService {
     public PaymentResponseDto create(PaymentDeviceInputDto inputPayment) {
 
         final var device =
-                deviceRepository
+                serviceOrderRepository
                         .findById(inputPayment.deviceId())
                         .orElseThrow(
                                 () -> NotFoundException.of("Aparelho", inputPayment.deviceId()));
@@ -122,7 +122,7 @@ public class PaymentService {
 
             if (newTotalPaidFee.compareTo(budgetFee) >= 0 && !device.isBudgetFeeCollected()) {
                 device.setBudgetFeeCollected(true);
-                deviceRepository.save(device);
+                serviceOrderRepository.save(device);
             }
             return;
         }

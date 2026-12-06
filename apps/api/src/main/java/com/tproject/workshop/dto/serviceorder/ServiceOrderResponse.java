@@ -1,6 +1,6 @@
 package com.tproject.workshop.dto.serviceorder;
 
-import com.tproject.workshop.enums.DeviceStatusEnum;
+import com.tproject.workshop.enums.ServiceOrderStatusEnum;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -13,7 +13,7 @@ import java.util.List;
 public record ServiceOrderResponse(
         int id,
         String code,
-        DeviceStatusEnum status,
+        ServiceOrderStatusEnum status,
         String problem,
         String observation,
         String budget,
@@ -133,5 +133,5 @@ public record ServiceOrderResponse(
             String label,
             String serialNumber,
             Integer lastOrderId,
-            DeviceStatusEnum lastOrderStatus) {}
+            ServiceOrderStatusEnum lastOrderStatus) {}
 }

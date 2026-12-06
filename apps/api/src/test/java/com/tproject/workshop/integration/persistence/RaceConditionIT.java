@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.tproject.workshop.dto.cellphone.InputPhoneDto;
 import com.tproject.workshop.dto.customer.CustomerOutputDto;
 import com.tproject.workshop.dto.customer.InputCustomerDtoRecord;
-import com.tproject.workshop.dto.device.TypeBrandModelInputDtoRecord;
+import com.tproject.workshop.dto.serviceorder.TypeBrandModelInputDtoRecord;
 import com.tproject.workshop.exception.EntityAlreadyExistsException;
 import com.tproject.workshop.integration.support.AbstractIntegrationTest;
 import com.tproject.workshop.model.Color;

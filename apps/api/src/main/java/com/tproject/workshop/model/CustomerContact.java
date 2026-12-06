@@ -2,7 +2,7 @@ package com.tproject.workshop.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.tproject.workshop.enums.ContactDeliveryStatus;
-import com.tproject.workshop.enums.DeviceStatusEnum;
+import com.tproject.workshop.enums.ServiceOrderStatusEnum;
 import jakarta.persistence.*;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
@@ -60,7 +60,7 @@ public class CustomerContact {
     @JsonIgnore
     @Enumerated(EnumType.STRING)
     @Column(name = "device_status")
-    private DeviceStatusEnum deviceStatus;
+    private ServiceOrderStatusEnum deviceStatus;
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)

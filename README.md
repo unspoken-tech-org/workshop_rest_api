@@ -156,9 +156,8 @@ apps/api/src/main/resources/db/query/
 ├── customer/
 │   ├── getCustomer.sql          # Single customer with phones (LATERAL JOIN)
 │   └── listCustomers.sql        # Paginated list with filters
-└── device/
-    ├── getDevice.sql            # Device with all relations
-    └── deviceStatistics.sql     # Aggregated metrics
+└── serviceorder/
+    └── statistics.sql           # Aggregated metrics
 ```
 
 **Advanced PostgreSQL Features Used:**
@@ -189,7 +188,7 @@ apps/api/src/main/resources/db/query/
 @Transactional(readOnly = true)
 public DeviceOutputDto findDeviceById(int deviceId) {
     DeviceOutputDto device = deviceRepository.findByDeviceId(deviceId);
-    eventPublisher.publishEvent(new DeviceViewedEvent(this, deviceId));
+    eventPublisher.publishEvent(new ServiceOrderViewedEvent(this, deviceId));
     return device;  // Returns immediately
 }
 
@@ -197,8 +196,8 @@ public DeviceOutputDto findDeviceById(int deviceId) {
 @EventListener
 @Transactional
 @Async
-public void onDeviceViewed(DeviceViewedEvent event) {
-    Device device = deviceRepository.findById(event.getDeviceId())
+public void onServiceOrderViewed(ServiceOrderViewedEvent event) {
+    Device device = deviceRepository.findById(event.getServiceOrderId())
             .orElseThrow(() -> new NotFoundException("Aparelho não encontrado"));
 
     device.setLastViewedAt(Timestamp.from(Instant.now()));

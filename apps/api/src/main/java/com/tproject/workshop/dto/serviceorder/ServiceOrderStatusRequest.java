@@ -1,6 +1,6 @@
 package com.tproject.workshop.dto.serviceorder;
 
-import com.tproject.workshop.enums.DeviceStatusEnum;
+import com.tproject.workshop.enums.ServiceOrderStatusEnum;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -8,7 +8,7 @@ import jakarta.validation.constraints.Size;
 public record ServiceOrderStatusRequest(
         @Schema(description = "Target status", example = "EM_ANDAMENTO")
                 @NotNull(message = "O status é obrigatório")
-                DeviceStatusEnum status,
+                ServiceOrderStatusEnum status,
         @Schema(
                         description =
                                 "When the target status is PRONTO, sends the SERVICE_ORDER_READY WhatsApp"
@@ -27,7 +27,7 @@ public record ServiceOrderStatusRequest(
                 @Size(max = 4096, message = "A mensagem deve ter no máximo 4096 caracteres")
                 String customMessage) {
 
-    public ServiceOrderStatusRequest(DeviceStatusEnum status) {
+    public ServiceOrderStatusRequest(ServiceOrderStatusEnum status) {
         this(status, null, null, null);
     }
 

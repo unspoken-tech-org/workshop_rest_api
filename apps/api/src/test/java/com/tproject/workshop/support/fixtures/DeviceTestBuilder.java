@@ -1,6 +1,6 @@
 package com.tproject.workshop.support.fixtures;
 
-import com.tproject.workshop.enums.DeviceStatusEnum;
+import com.tproject.workshop.enums.ServiceOrderStatusEnum;
 import com.tproject.workshop.integration.support.TestClock;
 import com.tproject.workshop.model.ServiceOrder;
 import java.math.BigDecimal;
@@ -11,7 +11,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 public final class DeviceTestBuilder {
 
     private Integer id = 1;
-    private DeviceStatusEnum status = DeviceStatusEnum.EM_ANDAMENTO;
+    private ServiceOrderStatusEnum status = ServiceOrderStatusEnum.EM_ANDAMENTO;
     private Timestamp entryDate = Timestamp.from(TestClock.DEFAULT_INSTANT.minusSeconds(172800));
     private BigDecimal budgetFee = new BigDecimal("50.00");
     private BigDecimal serviceValue = new BigDecimal("200.00");
@@ -32,7 +32,7 @@ public final class DeviceTestBuilder {
         return this;
     }
 
-    public DeviceTestBuilder withStatus(DeviceStatusEnum status) {
+    public DeviceTestBuilder withStatus(ServiceOrderStatusEnum status) {
         this.status = status;
         return this;
     }

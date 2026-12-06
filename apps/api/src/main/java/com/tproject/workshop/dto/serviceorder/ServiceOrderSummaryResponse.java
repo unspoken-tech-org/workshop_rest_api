@@ -1,6 +1,6 @@
 package com.tproject.workshop.dto.serviceorder;
 
-import com.tproject.workshop.enums.DeviceStatusEnum;
+import com.tproject.workshop.enums.ServiceOrderStatusEnum;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -17,7 +17,7 @@ public record ServiceOrderSummaryResponse(
         String model,
         String label,
         String serialNumber,
-        DeviceStatusEnum status,
+        ServiceOrderStatusEnum status,
         String problem,
         boolean urgency,
         boolean revision,

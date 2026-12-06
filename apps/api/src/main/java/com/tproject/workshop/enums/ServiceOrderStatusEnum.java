@@ -5,7 +5,7 @@ import com.fasterxml.jackson.annotation.JsonValue;
 import com.tproject.workshop.exception.BadRequestException;
 import java.util.Locale;
 
-public enum DeviceStatusEnum {
+public enum ServiceOrderStatusEnum {
     NOVO(false, false, false),
     EM_ANDAMENTO(false, false, true),
     AGUARDANDO(false, false, true),
@@ -19,7 +19,7 @@ public enum DeviceStatusEnum {
     private final boolean closed;
     private final boolean allowsPayments;
 
-    DeviceStatusEnum(boolean resetsUrgency, boolean closed, boolean allowsPayments) {
+    ServiceOrderStatusEnum(boolean resetsUrgency, boolean closed, boolean allowsPayments) {
         this.resetsUrgency = resetsUrgency;
         this.closed = closed;
         this.allowsPayments = allowsPayments;
@@ -67,12 +67,12 @@ public enum DeviceStatusEnum {
     }
 
     @JsonCreator
-    public static DeviceStatusEnum fromString(String status) {
+    public static ServiceOrderStatusEnum fromString(String status) {
         if (status == null || status.isBlank()) {
             throw new BadRequestException("Não foi encontrado o status: " + status);
         }
         try {
-            return DeviceStatusEnum.valueOf(status.trim().toUpperCase(Locale.ROOT));
+            return ServiceOrderStatusEnum.valueOf(status.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
             throw new BadRequestException("Não foi encontrado o status: " + status);
         }

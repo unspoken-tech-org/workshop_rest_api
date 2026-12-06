@@ -7,7 +7,7 @@ import com.tproject.workshop.dto.serviceorder.ServiceOrderQuery;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderResponse;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderSearchQuery;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderSummaryResponse;
-import com.tproject.workshop.enums.DeviceStatusEnum;
+import com.tproject.workshop.enums.ServiceOrderStatusEnum;
 import com.tproject.workshop.repository.jdbc.ServiceOrderRepositoryJdbc;
 import com.tproject.workshop.utils.UtilsSql;
 import java.sql.Date;
@@ -119,7 +119,7 @@ public class ServiceOrderRepositoryJdbcImpl implements ServiceOrderRepositoryJdb
                 rs.getString("label"),
                 rs.getString("serial_number"),
                 Optional.ofNullable(rs.getString("status"))
-                        .map(DeviceStatusEnum::fromString)
+                        .map(ServiceOrderStatusEnum::fromString)
                         .orElse(null),
                 rs.getString("problem"),
                 rs.getBoolean("urgency"),

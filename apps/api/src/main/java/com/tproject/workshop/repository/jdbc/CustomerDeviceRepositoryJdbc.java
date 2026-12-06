@@ -2,7 +2,7 @@ package com.tproject.workshop.repository.jdbc;
 
 import com.tproject.workshop.dto.customerdevice.CustomerDeviceColorResponse;
 import com.tproject.workshop.dto.customerdevice.CustomerLookupResponse;
-import com.tproject.workshop.enums.DeviceStatusEnum;
+import com.tproject.workshop.enums.ServiceOrderStatusEnum;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -31,7 +31,7 @@ public interface CustomerDeviceRepositoryJdbc {
     record OrderRow(
             int id,
             int customerDeviceId,
-            DeviceStatusEnum status,
+            ServiceOrderStatusEnum status,
             Instant entryDate,
             Instant departureDate,
             Instant closedAt,

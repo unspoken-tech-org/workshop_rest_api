@@ -1,6 +1,6 @@
 package com.tproject.workshop.service;
 
-import com.tproject.workshop.enums.DeviceStatusEnum;
+import com.tproject.workshop.enums.ServiceOrderStatusEnum;
 import com.tproject.workshop.exception.ServiceOrderConflictException;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -26,7 +26,7 @@ final class CustomerDeviceRules {
     record Visit(
             int orderId,
             int deviceId,
-            DeviceStatusEnum status,
+            ServiceOrderStatusEnum status,
             Instant entryDate,
             Instant departureDate,
             Instant closedAt) {
@@ -128,7 +128,7 @@ final class CustomerDeviceRules {
     static Integer findInvalidDisposedOrder(List<Visit> visits) {
         List<Visit> disposed =
                 visits.stream()
-                        .filter(v -> v.status() == DeviceStatusEnum.DESCARTADO)
+                        .filter(v -> v.status() == ServiceOrderStatusEnum.DESCARTADO)
                         .sorted(
                                 Comparator.comparing(Visit::entryDate)
                                         .thenComparingInt(Visit::orderId))

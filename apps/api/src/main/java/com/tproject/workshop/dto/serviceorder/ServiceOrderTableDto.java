@@ -1,14 +1,14 @@
-package com.tproject.workshop.dto.device;
+package com.tproject.workshop.dto.serviceorder;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
-import com.tproject.workshop.enums.DeviceStatusEnum;
+import com.tproject.workshop.enums.ServiceOrderStatusEnum;
 import java.time.LocalDateTime;
 import lombok.Data;
 import lombok.experimental.FieldNameConstants;
 
 @Data
 @FieldNameConstants(asEnum = true)
-public class DeviceTableDto {
+public class ServiceOrderTableDto {
     @JsonAlias("device_id")
     private int deviceId;
 
@@ -21,7 +21,7 @@ public class DeviceTableDto {
     private String type;
     private String brand;
     private String model;
-    private DeviceStatusEnum status;
+    private ServiceOrderStatusEnum status;
     private String problem;
     private String observation;
 
