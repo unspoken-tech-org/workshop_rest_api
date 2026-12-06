@@ -1,8 +1,0 @@
-{
-    "type": "about:blank",
-    "title": "Entidade não encontrada",
-    "status": 404,
-    "detail": "Cliente com id 9999 não encontrado",
-    "instance": "/v1/device/create",
-    "code": "entity.not.found.for.request"
-}

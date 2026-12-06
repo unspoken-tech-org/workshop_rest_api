@@ -5,8 +5,9 @@
 --   :PHONE_FULL / :DOCUMENT          a phone equal to the digits or the exact CPF/CNPJ (either);
 --   :TEXT_QUERY                      each word fuzzy over customer name, type and brand.
 -- Model, label and serial number are not searchable. Stored phones and documents are compared
--- without punctuation. Same filters as /v1/device/filter plus technician and the operational
--- alert filter (same criteria and thresholds as serviceorder/operationalAlerts.sql).
+-- without punctuation. The structured filters mirror the physical-device filters plus technician
+-- and the operational alert filter (same criteria and thresholds as
+-- serviceorder/operationalAlerts.sql).
 SELECT o.id,
        'OS-' || o.id AS code,
        cd.id AS customer_device_id,

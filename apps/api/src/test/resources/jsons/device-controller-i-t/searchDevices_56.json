@@ -1,8 +1,0 @@
-{
-    "type": "about:blank",
-    "title": "Erro de Validação",
-    "status": 400,
-    "detail": "O número da página deve ser no máximo 100000",
-    "instance": "/v1/device/filter",
-    "code": "erro.validacao"
-}

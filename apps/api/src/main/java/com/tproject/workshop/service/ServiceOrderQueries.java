@@ -1,9 +1,5 @@
 package com.tproject.workshop.service;
 
-import com.tproject.workshop.dto.device.DeviceOutputDto;
-import com.tproject.workshop.dto.device.DeviceQueryParam;
-import com.tproject.workshop.dto.device.DeviceSearchParam;
-import com.tproject.workshop.dto.device.DeviceTableDto;
 import com.tproject.workshop.dto.serviceorder.AccessoriesResponse;
 import com.tproject.workshop.dto.serviceorder.OperationalAlertsResponse;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderQuery;
@@ -13,7 +9,6 @@ import com.tproject.workshop.dto.serviceorder.ServiceOrderSummaryResponse;
 import com.tproject.workshop.enums.ServiceOrderAlertEnum;
 import com.tproject.workshop.exception.BadRequestException;
 import com.tproject.workshop.exception.NotFoundException;
-import com.tproject.workshop.repository.jdbc.DeviceRepositoryJdbc;
 import com.tproject.workshop.repository.jdbc.OperationalAlertsRepository;
 import com.tproject.workshop.repository.jdbc.ServiceOrderRepositoryJdbc;
 import java.text.Normalizer;
@@ -34,7 +29,6 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class ServiceOrderQueries {
 
-    private final DeviceRepositoryJdbc deviceRepositoryJdbc;
     private final ServiceOrderRepositoryJdbc serviceOrderRepositoryJdbc;
     private final OperationalAlertsRepository operationalAlertsRepository;
 
@@ -105,19 +99,5 @@ public class ServiceOrderQueries {
         return new AccessoriesResponse(
                 serviceOrderRepositoryJdbc.searchAccessories(key, ACCESSORY_LIMIT),
                 serviceOrderRepositoryJdbc.suggestAccessories(typeId, ACCESSORY_LIMIT));
-    }
-
-    public Page<DeviceTableDto> list(DeviceQueryParam params) {
-        return deviceRepositoryJdbc.listTable(params);
-    }
-
-    public Page<DeviceTableDto> search(DeviceSearchParam params) {
-        return deviceRepositoryJdbc.searchTable(params);
-    }
-
-    public DeviceOutputDto findByIdOrThrow(int orderId) {
-        return deviceRepositoryJdbc
-                .findByDeviceId(orderId)
-                .orElseThrow(() -> NotFoundException.of("Aparelho", orderId));
     }
 }
