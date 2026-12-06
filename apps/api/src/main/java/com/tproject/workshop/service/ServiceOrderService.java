@@ -18,7 +18,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * {@code /v1/service-orders}: runs the command (its own transaction) and then reads the committed
- * order, like the legacy {@link DeviceService} facade.
+ * order.
  */
 @Slf4j
 @Service

@@ -9,9 +9,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.tproject.workshop.dto.device.DeviceUpdateInputDtoRecord;
 import com.tproject.workshop.dto.payment.PaymentDeviceInputDto;
 import com.tproject.workshop.dto.payment.PaymentResponseDto;
+import com.tproject.workshop.dto.serviceorder.ServiceOrderUpdateRequest;
 import com.tproject.workshop.enums.DeviceStatusEnum;
 import com.tproject.workshop.enums.PaymentCategoryEnum;
 import com.tproject.workshop.enums.PaymentMethodEnum;
@@ -380,38 +380,34 @@ class PaymentServiceTest {
     }
 
     @Test
-    void deviceUpdateDtoValidation_shouldRejectNullBudgetFeeAndInvalidDigits() {
-        DeviceUpdateInputDtoRecord nullBudgetFee =
-                new DeviceUpdateInputDtoRecord(
-                        1,
-                        DeviceStatusEnum.EM_ANDAMENTO,
-                        "Problema",
+    void orderUpdateDtoValidation_shouldRejectInvalidScaleAndNegativeAmounts() {
+        ServiceOrderUpdateRequest invalidServiceScale =
+                new ServiceOrderUpdateRequest(
                         null,
                         null,
                         null,
-                        new BigDecimal("100.00"),
-                        false,
-                        false,
                         null,
-                        null,
-                        null);
-
-        DeviceUpdateInputDtoRecord invalidServiceScale =
-                new DeviceUpdateInputDtoRecord(
-                        1,
-                        DeviceStatusEnum.EM_ANDAMENTO,
-                        "Problema",
-                        null,
-                        null,
-                        new BigDecimal("50.00"),
                         new BigDecimal("100.005"),
-                        false,
-                        false,
+                        null,
+                        null,
                         null,
                         null,
                         null);
 
-        assertThat(validator.validate(nullBudgetFee)).isNotEmpty();
+        ServiceOrderUpdateRequest negativeBudgetFee =
+                new ServiceOrderUpdateRequest(
+                        null,
+                        null,
+                        null,
+                        new BigDecimal("-1.00"),
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null);
+
         assertThat(validator.validate(invalidServiceScale)).isNotEmpty();
+        assertThat(validator.validate(negativeBudgetFee)).isNotEmpty();
     }
 }

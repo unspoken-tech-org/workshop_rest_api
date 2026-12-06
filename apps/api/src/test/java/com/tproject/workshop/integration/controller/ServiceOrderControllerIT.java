@@ -65,6 +65,24 @@ class ServiceOrderControllerIT extends AbstractIntegrationTest {
         }
 
         @Test
+        void shouldDedupeEquivalentColors_whenOpeningWithANewDevice() {
+            Map<String, Object> device = new HashMap<>();
+            device.put("customerId", customerId);
+            device.put(
+                    "typeBrandModel",
+                    Map.of("type", "Geladeira", "brand", "Brastemp", "model", "Frost"));
+            device.put("colors", List.of("branco", "Branco"));
+            Map<String, Object> body = new HashMap<>();
+            body.put("newDevice", device);
+            body.put("problem", "Não gela");
+
+            JsonPath order = post(body, HttpStatus.CREATED);
+
+            assertThat(order.getList("customerDevice.colors", String.class))
+                    .containsExactly("branco");
+        }
+
+        @Test
         void shouldRejectBodyWithBothOrNoDevice() {
             Map<String, Object> neither = newDeviceBody();
             neither.remove("newDevice");
@@ -103,6 +121,19 @@ class ServiceOrderControllerIT extends AbstractIntegrationTest {
 
             assertThat(post(body, HttpStatus.CONFLICT).getString("code"))
                     .isEqualTo("service-order.no-previous-delivered-order");
+        }
+
+        @Test
+        void shouldRejectOriginOrderOfAnotherDevice() {
+            int origin = order("ENTREGUE");
+            int device = deviceOf(order("ENTREGUE"));
+            Map<String, Object> body = reentryBody(device);
+            body.put("originOrderId", origin);
+
+            JsonPath rejected = post(body, HttpStatus.BAD_REQUEST);
+
+            assertThat(rejected.getString("code")).isEqualTo("requisicao.invalida");
+            assertThat(rejected.getString("detail")).contains("outro aparelho");
         }
 
         @Test
@@ -535,6 +566,20 @@ class ServiceOrderControllerIT extends AbstractIntegrationTest {
                     patch(PATH + "/" + id + "/revision", Map.of("revision", false), HttpStatus.OK);
             assertThat(unmarked.getBoolean("revision")).isFalse();
             assertThat(unmarked.getInt("originOrderId")).isEqualTo(origin);
+        }
+
+        @Test
+        void shouldRejectRevisionOriginOfAnotherDevice() {
+            int origin = order("ENTREGUE");
+            int id = order("NOVO");
+
+            assertThat(
+                            patch(
+                                            PATH + "/" + id + "/revision",
+                                            Map.of("revision", true, "originOrderId", origin),
+                                            HttpStatus.BAD_REQUEST)
+                                    .getString("code"))
+                    .isEqualTo("requisicao.invalida");
         }
 
         @Test

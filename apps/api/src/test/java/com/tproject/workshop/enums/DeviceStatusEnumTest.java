@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.exc.ValueInstantiationException;
-import com.tproject.workshop.dto.device.DeviceStatusInputRecord;
+import com.tproject.workshop.dto.serviceorder.ServiceOrderStatusRequest;
 import com.tproject.workshop.exception.BadRequestException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -67,17 +67,17 @@ class DeviceStatusEnumTest {
         ObjectMapper mapper = new ObjectMapper();
 
         String json =
-                mapper.writeValueAsString(new DeviceStatusInputRecord(DeviceStatusEnum.PRONTO));
-        assertThat(json).isEqualTo("{\"deviceStatus\":\"PRONTO\"}");
+                mapper.writeValueAsString(new ServiceOrderStatusRequest(DeviceStatusEnum.PRONTO));
+        assertThat(mapper.readTree(json).get("status").asText()).isEqualTo("PRONTO");
 
-        DeviceStatusInputRecord deserialized =
+        ServiceOrderStatusRequest deserialized =
                 mapper.readValue(
-                        "{\"deviceStatus\":\"  em_andamento \"}", DeviceStatusInputRecord.class);
-        assertThat(deserialized.deviceStatus()).isEqualTo(DeviceStatusEnum.EM_ANDAMENTO);
+                        "{\"status\":\"  em_andamento \"}", ServiceOrderStatusRequest.class);
+        assertThat(deserialized.status()).isEqualTo(DeviceStatusEnum.EM_ANDAMENTO);
 
         assertThatThrownBy(() ->
                         mapper.readValue(
-                                "{\"deviceStatus\":\"INVALIDO\"}", DeviceStatusInputRecord.class))
+                                "{\"status\":\"INVALIDO\"}", ServiceOrderStatusRequest.class))
                 .isInstanceOf(ValueInstantiationException.class)
                 .hasCauseInstanceOf(BadRequestException.class);
     }

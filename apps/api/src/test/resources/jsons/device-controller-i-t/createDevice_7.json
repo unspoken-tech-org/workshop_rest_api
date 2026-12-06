@@ -1,8 +1,0 @@
-{
-    "type": "about:blank",
-    "title": "Erro de Validação",
-    "status": 400,
-    "detail": "A relação entre tipo, marca e modelo do aparelho é obrigatória",
-    "instance": "/v1/device/create",
-    "code": "erro.validacao"
-}
