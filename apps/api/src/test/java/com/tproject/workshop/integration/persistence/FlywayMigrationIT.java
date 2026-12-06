@@ -29,6 +29,12 @@ class FlywayMigrationIT extends AbstractIntegrationTest {
     private static final String TEST_SCHEMA = "flyway_migration_test";
     private static final String MIGRATIONS_LOCATION = "classpath:db/migration/postgresql";
 
+    /**
+     * The tests of migrations before the contraction (V26) assert the legacy names they created, so
+     * they stop at the last version that still has them.
+     */
+    private static final String LAST_VERSION_BEFORE_CONTRACTION = "25";
+
     @Autowired private DataSource dataSource;
 
     @AfterEach
@@ -70,7 +76,7 @@ class FlywayMigrationIT extends AbstractIntegrationTest {
                 jdbcTemplate.queryForObject(
                         "SELECT COUNT(*) FROM "
                                 + TEST_SCHEMA
-                                + ".devices WHERE problem = 'Tela trincada'",
+                                + ".service_orders WHERE problem = 'Tela trincada'",
                         Integer.class);
         Integer paymentCount =
                 jdbcTemplate.queryForObject(
@@ -114,7 +120,7 @@ class FlywayMigrationIT extends AbstractIntegrationTest {
                         + ".payments (id, id_device, payment_date, payment_type, payment_value, category) "
                         + "VALUES (2, 1, CURRENT_TIMESTAMP, 'pix', 50.00, 'taxa_orcamento')");
 
-        configureFlyway(MigrationVersion.LATEST.getVersion()).migrate();
+        configureFlyway(LAST_VERSION_BEFORE_CONTRACTION).migrate();
 
         Boolean paidDeviceFlag =
                 jdbcTemplate.queryForObject(
@@ -157,7 +163,7 @@ class FlywayMigrationIT extends AbstractIntegrationTest {
                         + "(6, 'revision', 'false', 'true', '2026-07-02 10:00'),"
                         + "(6, 'revision', 'true', 'false', '2026-07-03 10:00')");
 
-        configureFlyway(MigrationVersion.LATEST.getVersion()).migrate();
+        configureFlyway(LAST_VERSION_BEFORE_CONTRACTION).migrate();
 
         Integer orphanOrders =
                 jdbcTemplate.queryForObject(
@@ -250,7 +256,7 @@ class FlywayMigrationIT extends AbstractIntegrationTest {
                         + ".device_history (id_device, field_name, old_value, new_value, history_date) VALUES "
                         + "(3, 'device_status', 'PRONTO', 'DESCARTADO', '2026-11-27 18:30')");
 
-        configureFlyway(MigrationVersion.LATEST.getVersion()).migrate();
+        configureFlyway(LAST_VERSION_BEFORE_CONTRACTION).migrate();
 
         assertThat(closedAt(2)).isEqualTo("2026-11-27 19:10:00");
         assertThat(closedAt(3)).isEqualTo("2026-11-27 18:30:00");
@@ -269,7 +275,7 @@ class FlywayMigrationIT extends AbstractIntegrationTest {
                         + ".customers (id, name, created_at, cpf, gender, email) "
                         + "VALUES (2, 'Cliente CNPJ', CURRENT_TIMESTAMP, '12ABC34501DE35', 'M', 'cnpj@example.com')");
 
-        configureFlyway(MigrationVersion.LATEST.getVersion()).migrate();
+        configureFlyway(LAST_VERSION_BEFORE_CONTRACTION).migrate();
 
         assertThat(isNullable("gender")).isTrue();
         assertThat(columnExists("notes")).isTrue();
@@ -307,7 +313,7 @@ class FlywayMigrationIT extends AbstractIntegrationTest {
         configureFlyway("22").migrate();
         seedBaselineRowsInIsolatedSchema();
 
-        configureFlyway(MigrationVersion.LATEST.getVersion()).migrate();
+        configureFlyway(LAST_VERSION_BEFORE_CONTRACTION).migrate();
 
         assertThat(indexDefinition("ix_device_history_device_field_date"))
                 .contains("CREATE INDEX", "(id_device, field_name, history_date DESC)");
@@ -330,7 +336,7 @@ class FlywayMigrationIT extends AbstractIntegrationTest {
                         + " (1, 1, 1, '44999990001', 'ligacao', false,"
                         + " TIMESTAMP '2026-11-01 10:00:00', 'Contato legado', 'NOVO')");
 
-        configureFlyway(MigrationVersion.LATEST.getVersion()).migrate();
+        configureFlyway(LAST_VERSION_BEFORE_CONTRACTION).migrate();
 
         assertThat(columnExists("notification_templates", "body")).isTrue();
         assertThat(columnExists("customer_contact", "phone_id")).isTrue();
@@ -371,6 +377,267 @@ class FlywayMigrationIT extends AbstractIntegrationTest {
                                         + ".customer_contact WHERE id = 1",
                                 Integer.class))
                 .isNull();
+    }
+
+    @Test
+    void shouldRenameOrdersPreservingDataWhenMigratingFromV25ToV26() {
+        recreateIsolatedSchema();
+        configureFlyway(LAST_VERSION_BEFORE_CONTRACTION).migrate();
+        seedCatalogRowsInIsolatedSchema();
+        jdbcTemplate.update(
+                "INSERT INTO "
+                        + TEST_SCHEMA
+                        + ".customer_devices (id, id_customer, id_brand_model_type, color_ids)"
+                        + " VALUES (10, 1, 1, '{1}'), (11, 1, 1, '{1}'), (12, 1, 1, '{1}')");
+        // Ids come from the identity sequence, as in production: open, closed and a legacy open
+        // order with a departure date, which WORKS-51 keeps as is.
+        int openId = insertV25Order(10, "EM_ANDAMENTO", "'2026-11-01 10:00'", "NULL", "NULL");
+        int closedId =
+                insertV25Order(
+                        11,
+                        "ENTREGUE",
+                        "'2026-10-01 10:00'",
+                        "'2026-10-05 10:00'",
+                        "'2026-10-05 10:00'");
+        int openWithDepartureId =
+                insertV25Order(12, "PRONTO", "'2026-09-01 10:00'", "'2026-09-03 10:00'", "NULL");
+        jdbcTemplate.update(
+                "INSERT INTO "
+                        + TEST_SCHEMA
+                        + ".device_history (id_device, field_name, old_value, new_value) VALUES"
+                        + " (?, 'device_status', '', 'NOVO'),"
+                        + " (?, 'device_status', 'PRONTO', 'ENTREGUE'),"
+                        + " (?, 'device_status', 'EM_ANDAMENTO', 'PRONTO')",
+                openId,
+                closedId,
+                openWithDepartureId);
+        jdbcTemplate.update(
+                "INSERT INTO "
+                        + TEST_SCHEMA
+                        + ".payments (id_device, payment_date, payment_type, payment_value,"
+                        + " category) VALUES (?, CURRENT_TIMESTAMP, 'pix', 150.00, 'servicos'),"
+                        + " (?, CURRENT_TIMESTAMP, 'pix', 30.00, 'taxa_orcamento')",
+                closedId,
+                openWithDepartureId);
+        jdbcTemplate.update(
+                "INSERT INTO "
+                        + TEST_SCHEMA
+                        + ".customer_contact (id_device, phone, type, last_contact, device_status)"
+                        + " VALUES (?, '44999990001', 'ligacao', TIMESTAMP '2026-11-02 10:00',"
+                        + " 'EM_ANDAMENTO'), (?, '44999990001', 'whatsapp',"
+                        + " TIMESTAMP '2026-09-03 11:00', 'PRONTO')",
+                openId,
+                openWithDepartureId);
+
+        List<Integer> orderIdsBefore = ids("devices");
+        List<Integer> historyIdsBefore = ids("device_history");
+        List<Integer> paymentIdsBefore = ids("payments");
+        List<Integer> contactIdsBefore = ids("customer_contact");
+        String historyBefore = rowsOf("device_history", "id_device");
+        String paymentsBefore = rowsOf("payments", "id_device");
+        String contactsBefore = rowsOf("customer_contact", "id_device");
+        String openWithDepartureBefore = orderSnapshot("devices", openWithDepartureId);
+        long sequenceBefore = sequenceLastValue("devices_id_seq");
+
+        MigrateResult result = configureFlyway(MigrationVersion.LATEST.getVersion()).migrate();
+        assertThat(result.targetSchemaVersion).isEqualTo("26");
+
+        assertThat(ids("service_orders")).isEqualTo(orderIdsBefore).hasSize(3);
+        assertThat(ids("service_order_history")).isEqualTo(historyIdsBefore).hasSize(3);
+        assertThat(ids("payments")).isEqualTo(paymentIdsBefore).hasSize(2);
+        assertThat(ids("customer_contact")).isEqualTo(contactIdsBefore).hasSize(2);
+        assertThat(rowsOf("service_order_history", "id_service_order")).isEqualTo(historyBefore);
+        assertThat(rowsOf("payments", "id_service_order")).isEqualTo(paymentsBefore);
+        assertThat(rowsOf("customer_contact", "id_service_order")).isEqualTo(contactsBefore);
+        assertThat(orderSnapshot("service_orders", openWithDepartureId))
+                .isEqualTo(openWithDepartureBefore)
+                .contains(
+                        "\"departure_date\": \"2026-09-03T10:00:00\"",
+                        "\"device_status\": \"PRONTO\"");
+
+        // The identity sequence is renamed, still bound to the column and continues from its value.
+        assertThat(
+                        jdbcTemplate.queryForObject(
+                                "SELECT pg_get_serial_sequence(?, 'id')",
+                                String.class,
+                                TEST_SCHEMA + ".service_orders"))
+                .isEqualTo(TEST_SCHEMA + ".service_orders_id_seq");
+        assertThat(sequenceLastValue("service_orders_id_seq")).isEqualTo(sequenceBefore);
+        Integer maxOrderId =
+                jdbcTemplate.queryForObject(
+                        "SELECT MAX(id) FROM " + TEST_SCHEMA + ".service_orders", Integer.class);
+        Long nextOrderId =
+                jdbcTemplate.queryForObject(
+                        "SELECT nextval('" + TEST_SCHEMA + ".service_orders_id_seq')", Long.class);
+        assertThat(nextOrderId).isGreaterThan(maxOrderId.longValue());
+
+        // Every foreign key to the orders survives the rename, validated, on the renamed table.
+        String so = TEST_SCHEMA + ".service_orders";
+        assertThat(
+                        jdbcTemplate.queryForList(
+                                "SELECT n.nspname || '.' || c.relname || '.' || k.conname"
+                                        + " FROM pg_constraint k"
+                                        + " JOIN pg_class c ON c.oid = k.conrelid"
+                                        + " JOIN pg_namespace n ON n.oid = c.relnamespace"
+                                        + " WHERE k.contype = 'f' AND k.convalidated"
+                                        + " AND k.confrelid = ?::regclass ORDER BY 1",
+                                String.class,
+                                so))
+                .containsExactly(
+                        TEST_SCHEMA + ".customer_contact.fk_customer_contact_service_orders",
+                        TEST_SCHEMA + ".payments.fk_payments_service_orders",
+                        TEST_SCHEMA
+                                + ".service_order_accessories"
+                                + ".fk_service_order_accessories_service_orders",
+                        TEST_SCHEMA
+                                + ".service_order_history.fk_service_order_history_service_orders",
+                        TEST_SCHEMA + ".service_orders.fk_service_orders_origin_order");
+        assertThatThrownBy(() ->
+                        jdbcTemplate.update(
+                                "INSERT INTO "
+                                        + TEST_SCHEMA
+                                        + ".payments (id_service_order, payment_date, payment_type,"
+                                        + " payment_value, category) VALUES (999999,"
+                                        + " CURRENT_TIMESTAMP, 'pix', 1.00, 'servicos')"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        // Without the V20 trigger an order must name its physical device.
+        assertThatThrownBy(() ->
+                        jdbcTemplate.update(
+                                "INSERT INTO "
+                                        + TEST_SCHEMA
+                                        + ".service_orders (device_status, entry_date, problem,"
+                                        + " has_urgency, is_revision) VALUES ('NOVO',"
+                                        + " CURRENT_TIMESTAMP, 'Sem aparelho', false, false)"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(legacyNamedObjects(TEST_SCHEMA)).isEmpty();
+    }
+
+    @Test
+    void shouldAbortV26_whenALegacyOrderColumnDivergesFromItsPhysicalDevice() {
+        recreateIsolatedSchema();
+        configureFlyway(LAST_VERSION_BEFORE_CONTRACTION).migrate();
+        seedCatalogRowsInIsolatedSchema();
+        jdbcTemplate.update(
+                "INSERT INTO " + TEST_SCHEMA + ".colors (id, color) VALUES (2, 'azul')");
+        jdbcTemplate.update(
+                "INSERT INTO "
+                        + TEST_SCHEMA
+                        + ".customer_devices (id, id_customer, id_brand_model_type, color_ids)"
+                        + " VALUES (10, 1, 1, '{2}')");
+        // The order still carries the old color: dropping color_ids would lose the only copy.
+        int orderId = insertV25Order(10, "EM_ANDAMENTO", "'2026-11-01 10:00'", "NULL", "NULL");
+
+        assertThatThrownBy(() -> configureFlyway(MigrationVersion.LATEST.getVersion()).migrate())
+                .hasMessageContaining("V26 abortada: 1 OS");
+
+        assertThat(ids("devices")).containsExactly(orderId);
+        assertThat(
+                        jdbcTemplate.queryForObject(
+                                "SELECT color_ids::text FROM "
+                                        + TEST_SCHEMA
+                                        + ".devices WHERE id = ?",
+                                String.class,
+                                orderId))
+                .isEqualTo("{1}");
+    }
+
+    @Test
+    void shouldLeaveNoLegacyOrderNamesInTheApplicationSchemaAfterV26() {
+        assertThat(legacyNamedObjects("public")).isEmpty();
+    }
+
+    /**
+     * Tables, columns, indexes, sequences, constraints, triggers and functions of {@code schema}
+     * still named after the pre-V26 order model. {@code customer_devices} (the physical device) is
+     * a current name and is stripped before matching.
+     */
+    private List<String> legacyNamedObjects(String schema) {
+        return jdbcTemplate.queryForList(
+                "SELECT kind || ' ' || name FROM ("
+                        + " SELECT 'relation:' || c.relkind::text AS kind, c.relname::text AS name"
+                        + "   FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace"
+                        + "  WHERE n.nspname = ?"
+                        + " UNION ALL SELECT 'column', table_name || '.' || column_name"
+                        + "   FROM information_schema.columns WHERE table_schema = ?"
+                        + " UNION ALL SELECT 'constraint', conname::text FROM pg_constraint"
+                        + "  WHERE connamespace = ?::regnamespace"
+                        + " UNION ALL SELECT 'trigger', t.tgname::text FROM pg_trigger t"
+                        + "   JOIN pg_class c ON c.oid = t.tgrelid"
+                        + "   JOIN pg_namespace n ON n.oid = c.relnamespace"
+                        + "  WHERE n.nspname = ? AND NOT t.tgisinternal"
+                        + " UNION ALL SELECT 'function', proname::text FROM pg_proc"
+                        + "  WHERE pronamespace = ?::regnamespace"
+                        + ") objects"
+                        + " WHERE regexp_replace(name, 'customer_devices', '', 'g')"
+                        + " ~ '(^|_|\\.)(devices|device_history|id_device|devices_fill_customer_device)(_|$)'"
+                        + " ORDER BY 1",
+                String.class,
+                schema,
+                schema,
+                schema,
+                schema,
+                schema);
+    }
+
+    private int insertV25Order(
+            int customerDeviceId,
+            String status,
+            String entryDate,
+            String departureDate,
+            String closedAt) {
+        return jdbcTemplate.queryForObject(
+                "INSERT INTO "
+                        + TEST_SCHEMA
+                        + ".devices (id_customer, id_brand_model_type, color_ids, id_customer_device,"
+                        + " device_status, entry_date, departure_date, closed_at, problem,"
+                        + " has_urgency, is_revision) VALUES (1, 1, '{1}', ?, ?, "
+                        + entryDate
+                        + ", "
+                        + departureDate
+                        + ", "
+                        + closedAt
+                        + ", 'Contracao', false, false) RETURNING id",
+                Integer.class,
+                customerDeviceId,
+                status);
+    }
+
+    private List<Integer> ids(String table) {
+        return jdbcTemplate.queryForList(
+                "SELECT id FROM " + TEST_SCHEMA + "." + table + " ORDER BY id", Integer.class);
+    }
+
+    /** Rows of {@code table} as JSON, with the order reference column under a stable key. */
+    private String rowsOf(String table, String orderColumn) {
+        return jdbcTemplate.queryForObject(
+                "SELECT jsonb_agg((to_jsonb(t) - ?) || jsonb_build_object('order_ref', "
+                        + orderColumn
+                        + ") ORDER BY id)::text FROM "
+                        + TEST_SCHEMA
+                        + "."
+                        + table
+                        + " t",
+                String.class,
+                orderColumn);
+    }
+
+    /** The order row without the columns V26 drops. */
+    private String orderSnapshot(String table, int id) {
+        return jdbcTemplate.queryForObject(
+                "SELECT (to_jsonb(t) - 'id_customer' - 'id_brand_model_type' - 'color_ids')::text"
+                        + " FROM "
+                        + TEST_SCHEMA
+                        + "."
+                        + table
+                        + " t WHERE id = ?",
+                String.class,
+                id);
+    }
+
+    private long sequenceLastValue(String sequence) {
+        return jdbcTemplate.queryForObject(
+                "SELECT last_value FROM " + TEST_SCHEMA + "." + sequence, Long.class);
     }
 
     private String templateBody(String key) {
@@ -519,6 +786,26 @@ class FlywayMigrationIT extends AbstractIntegrationTest {
     }
 
     private void seedBaselineRowsInIsolatedSchema() {
+        seedCatalogRowsInIsolatedSchema();
+        jdbcTemplate.update(
+                "INSERT INTO "
+                        + TEST_SCHEMA
+                        + ".devices (id, id_customer, id_brand_model_type, device_status, entry_date, problem, budget_fee, budget_fee_collected, has_urgency, is_revision, color_ids) "
+                        + "VALUES (1, 1, 1, 'NOVO', CURRENT_TIMESTAMP, 'Tela trincada', 0.00, false, false, false, '{1}')");
+        jdbcTemplate.update(
+                "INSERT INTO "
+                        + TEST_SCHEMA
+                        + ".payments (id, id_device, payment_date, payment_type, payment_value, category) "
+                        + "VALUES (1, 1, CURRENT_TIMESTAMP, 'pix', 150.00, 'servicos')");
+        jdbcTemplate.update(
+                "INSERT INTO "
+                        + TEST_SCHEMA
+                        + ".api_keys (id, key_value, client_name, user_identifier, platform, role, description, active, created_at) "
+                        + "VALUES (1, 'hash_legacy_key', 'legacy_client', 'legacy_user', 'MOBILE', 'ADMIN', 'Legacy key', true, CURRENT_TIMESTAMP)");
+    }
+
+    /** Customer, phone and catalog rows shared by the seeds; no order rows. */
+    private void seedCatalogRowsInIsolatedSchema() {
         jdbcTemplate.update(
                 "INSERT INTO "
                         + TEST_SCHEMA
@@ -543,20 +830,5 @@ class FlywayMigrationIT extends AbstractIntegrationTest {
                         + ".brands_models_types (id, id_brand, id_model, id_type) VALUES (1, 1, 1, 1)");
         jdbcTemplate.update(
                 "INSERT INTO " + TEST_SCHEMA + ".colors (id, color) VALUES (1, 'preto')");
-        jdbcTemplate.update(
-                "INSERT INTO "
-                        + TEST_SCHEMA
-                        + ".devices (id, id_customer, id_brand_model_type, device_status, entry_date, problem, budget_fee, budget_fee_collected, has_urgency, is_revision, color_ids) "
-                        + "VALUES (1, 1, 1, 'NOVO', CURRENT_TIMESTAMP, 'Tela trincada', 0.00, false, false, false, '{1}')");
-        jdbcTemplate.update(
-                "INSERT INTO "
-                        + TEST_SCHEMA
-                        + ".payments (id, id_device, payment_date, payment_type, payment_value, category) "
-                        + "VALUES (1, 1, CURRENT_TIMESTAMP, 'pix', 150.00, 'servicos')");
-        jdbcTemplate.update(
-                "INSERT INTO "
-                        + TEST_SCHEMA
-                        + ".api_keys (id, key_value, client_name, user_identifier, platform, role, description, active, created_at) "
-                        + "VALUES (1, 'hash_legacy_key', 'legacy_client', 'legacy_user', 'MOBILE', 'ADMIN', 'Legacy key', true, CURRENT_TIMESTAMP)");
     }
 }

@@ -5,25 +5,29 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tproject.workshop.integration.support.AbstractIntegrationTest;
+import com.tproject.workshop.support.fixtures.IntegrationFixtures;
 import java.io.ByteArrayInputStream;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpStatus;
-import org.springframework.test.context.jdbc.Sql;
 
 /**
  * Bodies above {@code app.request.max-body-size} (1MB) get 413 with the RFC 9457 {@code
  * ProblemDetail} contract, whether the size is declared up front (Content-Length) or only known
  * while reading (Transfer-Encoding: chunked).
  */
-@Sql({"/test-scripts/AuthSetup.sql", "/test-scripts/resetTablesSequence.sql"})
 class RequestBodySizeLimitIT extends AbstractIntegrationTest {
 
     private static final int ONE_MB = 1024 * 1024;
+
+    @Autowired private ApplicationContext context;
 
     private final HttpClient client =
             HttpClient.newBuilder()
@@ -31,6 +35,11 @@ class RequestBodySizeLimitIT extends AbstractIntegrationTest {
                     .connectTimeout(Duration.ofSeconds(10))
                     .build();
     private final ObjectMapper mapper = new ObjectMapper();
+
+    @BeforeEach
+    void seedApiKey() {
+        new IntegrationFixtures(jdbcTemplate, context).adminApiKey();
+    }
 
     @Test
     void shouldReturn413_whenContentLengthExceedsLimit() throws Exception {

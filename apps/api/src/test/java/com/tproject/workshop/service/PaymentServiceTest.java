@@ -9,12 +9,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.tproject.workshop.dto.device.DeviceUpdateInputDtoRecord;
 import com.tproject.workshop.dto.payment.PaymentDeviceInputDto;
 import com.tproject.workshop.dto.payment.PaymentResponseDto;
-import com.tproject.workshop.enums.DeviceStatusEnum;
+import com.tproject.workshop.dto.serviceorder.ServiceOrderUpdateRequest;
 import com.tproject.workshop.enums.PaymentCategoryEnum;
 import com.tproject.workshop.enums.PaymentMethodEnum;
+import com.tproject.workshop.enums.ServiceOrderStatusEnum;
 import com.tproject.workshop.events.observability.ObservabilityEventCatalog;
 import com.tproject.workshop.events.observability.ObservabilityEventRecorder;
 import com.tproject.workshop.exception.BadRequestException;
@@ -22,9 +22,9 @@ import com.tproject.workshop.exception.NotFoundException;
 import com.tproject.workshop.integration.support.TestClock;
 import com.tproject.workshop.model.Payment;
 import com.tproject.workshop.model.ServiceOrder;
-import com.tproject.workshop.repository.DeviceRepository;
 import com.tproject.workshop.repository.PaymentRepository;
-import com.tproject.workshop.support.fixtures.DeviceTestBuilder;
+import com.tproject.workshop.repository.ServiceOrderRepository;
+import com.tproject.workshop.support.fixtures.ServiceOrderTestBuilder;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import java.math.BigDecimal;
@@ -51,7 +51,7 @@ class PaymentServiceTest {
     private static final LocalDate TODAY = LocalDate.now(TestClock.FIXED);
 
     @Mock private PaymentRepository paymentRepository;
-    @Mock private DeviceRepository deviceRepository;
+    @Mock private ServiceOrderRepository serviceOrderRepository;
     @Mock private ObservabilityEventRecorder eventRecorder;
     @Spy private Clock clock = TestClock.FIXED;
 
@@ -65,9 +65,9 @@ class PaymentServiceTest {
         validator = Validation.buildDefaultValidatorFactory().getValidator();
 
         device =
-                DeviceTestBuilder.aDevice()
+                ServiceOrderTestBuilder.aDevice()
                         .withId(DEVICE_ID)
-                        .withStatus(DeviceStatusEnum.EM_ANDAMENTO)
+                        .withStatus(ServiceOrderStatusEnum.EM_ANDAMENTO)
                         .withEntryDate(Timestamp.valueOf(TODAY.minusDays(2).atTime(14, 30)))
                         .withBudgetFee(new BigDecimal("50.00"))
                         .withServiceValue(new BigDecimal("200.00"))
@@ -76,7 +76,7 @@ class PaymentServiceTest {
     }
 
     private void stubDeviceFound() {
-        when(deviceRepository.findById(DEVICE_ID)).thenReturn(Optional.of(device));
+        when(serviceOrderRepository.findById(DEVICE_ID)).thenReturn(Optional.of(device));
     }
 
     private void stubPaymentSave() {
@@ -151,7 +151,7 @@ class PaymentServiceTest {
         paymentService.create(dto);
 
         assertThat(device.isBudgetFeeCollected()).isTrue();
-        verify(deviceRepository).save(device);
+        verify(serviceOrderRepository).save(device);
     }
 
     @Test
@@ -185,7 +185,7 @@ class PaymentServiceTest {
         when(paymentRepository.sumPaymentValueByDeviceIdAndCategory(
                         DEVICE_ID, PaymentCategoryEnum.TAXA_ORCAMENTO.getDbValue()))
                 .thenReturn(BigDecimal.ZERO);
-        ReflectionTestUtils.setField(device, "deviceStatus", DeviceStatusEnum.NOVO);
+        ReflectionTestUtils.setField(device, "deviceStatus", ServiceOrderStatusEnum.NOVO);
 
         PaymentDeviceInputDto dto =
                 new PaymentDeviceInputDto(
@@ -205,7 +205,7 @@ class PaymentServiceTest {
     @Test
     void create_shouldThrowBadRequest_whenServicosPaymentOnNovoDevice() {
         stubDeviceFound();
-        ReflectionTestUtils.setField(device, "deviceStatus", DeviceStatusEnum.NOVO);
+        ReflectionTestUtils.setField(device, "deviceStatus", ServiceOrderStatusEnum.NOVO);
 
         PaymentDeviceInputDto dto =
                 new PaymentDeviceInputDto(
@@ -227,7 +227,7 @@ class PaymentServiceTest {
             names = {"TAXA_ORCAMENTO", "SERVICOS"})
     void create_shouldThrowBadRequest_whenDeviceIsDescartado(PaymentCategoryEnum category) {
         stubDeviceFound();
-        ReflectionTestUtils.setField(device, "deviceStatus", DeviceStatusEnum.DESCARTADO);
+        ReflectionTestUtils.setField(device, "deviceStatus", ServiceOrderStatusEnum.DESCARTADO);
 
         PaymentDeviceInputDto dto =
                 new PaymentDeviceInputDto(
@@ -341,7 +341,7 @@ class PaymentServiceTest {
 
     @Test
     void create_shouldThrowNotFound_whenDeviceDoesNotExist() {
-        when(deviceRepository.findById(999)).thenReturn(Optional.empty());
+        when(serviceOrderRepository.findById(999)).thenReturn(Optional.empty());
 
         PaymentDeviceInputDto dto =
                 new PaymentDeviceInputDto(
@@ -380,38 +380,34 @@ class PaymentServiceTest {
     }
 
     @Test
-    void deviceUpdateDtoValidation_shouldRejectNullBudgetFeeAndInvalidDigits() {
-        DeviceUpdateInputDtoRecord nullBudgetFee =
-                new DeviceUpdateInputDtoRecord(
-                        1,
-                        DeviceStatusEnum.EM_ANDAMENTO,
-                        "Problema",
+    void orderUpdateDtoValidation_shouldRejectInvalidScaleAndNegativeAmounts() {
+        ServiceOrderUpdateRequest invalidServiceScale =
+                new ServiceOrderUpdateRequest(
                         null,
                         null,
                         null,
-                        new BigDecimal("100.00"),
-                        false,
-                        false,
                         null,
-                        null,
-                        null);
-
-        DeviceUpdateInputDtoRecord invalidServiceScale =
-                new DeviceUpdateInputDtoRecord(
-                        1,
-                        DeviceStatusEnum.EM_ANDAMENTO,
-                        "Problema",
-                        null,
-                        null,
-                        new BigDecimal("50.00"),
                         new BigDecimal("100.005"),
-                        false,
-                        false,
+                        null,
+                        null,
                         null,
                         null,
                         null);
 
-        assertThat(validator.validate(nullBudgetFee)).isNotEmpty();
+        ServiceOrderUpdateRequest negativeBudgetFee =
+                new ServiceOrderUpdateRequest(
+                        null,
+                        null,
+                        null,
+                        new BigDecimal("-1.00"),
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null);
+
         assertThat(validator.validate(invalidServiceScale)).isNotEmpty();
+        assertThat(validator.validate(negativeBudgetFee)).isNotEmpty();
     }
 }

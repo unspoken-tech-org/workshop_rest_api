@@ -272,8 +272,7 @@ class AuthControllerIT extends AbstractIntegrationTest {
     @DisplayName("Reject refresh with expired refresh token (R2)")
     @Test
     void shouldReturn401_whenExpiredRefreshToken() {
-        // The token 'rt_EXPIRED_TOKEN_1234567890' is inserted via AuthSetup.sql with an expired
-        // date
+        // Seeded in seedApiKeys() by IntegrationFixtures#expiredRefreshToken, already expired.
         Response response =
                 given().spec(SPEC)
                         .body(Map.of("refreshToken", EXPIRED_REFRESH_TOKEN))

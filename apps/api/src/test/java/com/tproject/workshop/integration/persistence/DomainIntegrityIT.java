@@ -6,11 +6,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.tproject.workshop.dto.cellphone.InputPhoneDto;
 import com.tproject.workshop.dto.customer.CustomerOutputDto;
 import com.tproject.workshop.dto.customer.InputCustomerDtoRecord;
-import com.tproject.workshop.dto.device.TypeBrandModelInputDtoRecord;
-import com.tproject.workshop.enums.DeviceStatusEnum;
+import com.tproject.workshop.dto.serviceorder.TypeBrandModelInputDtoRecord;
 import com.tproject.workshop.enums.PaymentCategoryEnum;
 import com.tproject.workshop.enums.PaymentMethodEnum;
-import com.tproject.workshop.events.DeviceViewedEvent;
+import com.tproject.workshop.enums.ServiceOrderStatusEnum;
+import com.tproject.workshop.events.ServiceOrderViewedEvent;
 import com.tproject.workshop.integration.support.AbstractIntegrationTest;
 import com.tproject.workshop.model.BrandsModelsTypes;
 import com.tproject.workshop.model.Customer;
@@ -19,10 +19,10 @@ import com.tproject.workshop.model.Payment;
 import com.tproject.workshop.model.ServiceOrder;
 import com.tproject.workshop.repository.CustomerDeviceRepository;
 import com.tproject.workshop.repository.CustomerRepository;
-import com.tproject.workshop.repository.DeviceRepository;
 import com.tproject.workshop.repository.PaymentRepository;
+import com.tproject.workshop.repository.ServiceOrderRepository;
 import com.tproject.workshop.service.CustomerService;
-import com.tproject.workshop.service.DeviceEventListener;
+import com.tproject.workshop.service.ServiceOrderViewedEventListener;
 import com.tproject.workshop.service.TypesBrandsModelsService;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
@@ -41,7 +41,7 @@ class DomainIntegrityIT extends AbstractIntegrationTest {
 
     @Autowired private CustomerRepository customerRepository;
 
-    @Autowired private DeviceRepository deviceRepository;
+    @Autowired private ServiceOrderRepository serviceOrderRepository;
 
     @Autowired private CustomerDeviceRepository customerDeviceRepository;
 
@@ -49,7 +49,7 @@ class DomainIntegrityIT extends AbstractIntegrationTest {
 
     @Autowired private TypesBrandsModelsService typesBrandsModelsService;
 
-    @Autowired private DeviceEventListener deviceEventListener;
+    @Autowired private ServiceOrderViewedEventListener serviceOrderViewedEventListener;
 
     @Autowired private EntityManager entityManager;
 
@@ -108,7 +108,7 @@ class DomainIntegrityIT extends AbstractIntegrationTest {
 
     @Test
     @DisplayName(
-            "DeviceEventListener should update last_viewed_at without modifying last_update or version")
+            "ServiceOrderViewedEventListener should update last_viewed_at without modifying last_update or version")
     void shouldUpdateLastViewedAtWithoutTouchingLastUpdateOrVersion() {
         Customer customer =
                 customerRepository.saveAndFlush(
@@ -123,26 +123,27 @@ class DomainIntegrityIT extends AbstractIntegrationTest {
                 typesBrandsModelsService.createOrReturnExistentBrandModelType(
                         new TypeBrandModelInputDtoRecord("Celular", "Samsung", "A54"));
 
+        CustomerDevice physicalDevice =
+                customerDeviceRepository.saveAndFlush(new CustomerDevice(customer, bmt, List.of()));
         ServiceOrder device = new ServiceOrder();
-        device.setCustomer(customer);
-        device.setBrandsModelsTypes(bmt);
-        device.setColorIds(List.of());
+        device.assignCustomerDevice(physicalDevice);
         device.setProblem("Tela");
         device.setBudgetFee(BigDecimal.ZERO);
-        ReflectionTestUtils.setField(device, "deviceStatus", DeviceStatusEnum.NOVO);
+        ReflectionTestUtils.setField(device, "deviceStatus", ServiceOrderStatusEnum.NOVO);
         ReflectionTestUtils.setField(device, "entryDate", Timestamp.from(Instant.now()));
-        ServiceOrder saved = deviceRepository.saveAndFlush(device);
+        ServiceOrder saved = serviceOrderRepository.saveAndFlush(device);
 
         Timestamp originalLastUpdate = saved.getLastUpdate();
         Long originalVersion = saved.getVersion();
 
-        deviceEventListener.onDeviceViewed(new DeviceViewedEvent(this, saved.getId()));
+        serviceOrderViewedEventListener.onServiceOrderViewed(
+                new ServiceOrderViewedEvent(this, saved.getId()));
 
         ServiceOrder afterView = null;
         Instant deadline = Instant.now().plusSeconds(3);
         while (Instant.now().isBefore(deadline)) {
             entityManager.clear();
-            afterView = deviceRepository.findById(saved.getId()).orElseThrow();
+            afterView = serviceOrderRepository.findById(saved.getId()).orElseThrow();
             if (afterView.getLastViewedAt() != null) {
                 break;
             }
@@ -201,26 +202,27 @@ class DomainIntegrityIT extends AbstractIntegrationTest {
         device.assignCustomerDevice(customerDevice);
         device.setProblem("Teclado");
         device.setBudgetFee(BigDecimal.ZERO);
-        ReflectionTestUtils.setField(device, "deviceStatus", DeviceStatusEnum.NOVO);
+        ReflectionTestUtils.setField(device, "deviceStatus", ServiceOrderStatusEnum.NOVO);
         ReflectionTestUtils.setField(device, "entryDate", Timestamp.from(Instant.now()));
-        ServiceOrder savedDevice = deviceRepository.saveAndFlush(device);
+        ServiceOrder savedDevice = serviceOrderRepository.saveAndFlush(device);
 
         ServiceOrder staleDevice = new ServiceOrder();
         staleDevice.setId(savedDevice.getId());
         staleDevice.assignCustomerDevice(customerDevice);
         staleDevice.setProblem("Stale Problem");
         staleDevice.setBudgetFee(BigDecimal.ZERO);
-        ReflectionTestUtils.setField(staleDevice, "deviceStatus", DeviceStatusEnum.NOVO);
+        ReflectionTestUtils.setField(staleDevice, "deviceStatus", ServiceOrderStatusEnum.NOVO);
         ReflectionTestUtils.setField(staleDevice, "entryDate", savedDevice.getEntryDate());
         staleDevice.setVersion(savedDevice.getVersion());
 
         savedDevice.setProblem("Updated Problem");
-        ServiceOrder updatedDevice = deviceRepository.saveAndFlush(savedDevice);
+        ServiceOrder updatedDevice = serviceOrderRepository.saveAndFlush(savedDevice);
 
-        assertThatThrownBy(() -> deviceRepository.saveAndFlush(staleDevice))
+        assertThatThrownBy(() -> serviceOrderRepository.saveAndFlush(staleDevice))
                 .isInstanceOf(ObjectOptimisticLockingFailureException.class);
 
-        ServiceOrder currentDevice = deviceRepository.findById(updatedDevice.getId()).orElseThrow();
+        ServiceOrder currentDevice =
+                serviceOrderRepository.findById(updatedDevice.getId()).orElseThrow();
 
         Payment payment = new Payment();
         payment.setDevice(currentDevice);
@@ -247,7 +249,9 @@ class DomainIntegrityIT extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("V15 should create foreign key, history timeline, and pg_trgm GIN indexes")
+    @DisplayName(
+            "V15 should create foreign key, history timeline, and pg_trgm GIN indexes (renamed by"
+                    + " V26)")
     void shouldCreateV15ForeignKeyAndTrigramIndexes() {
         List<String> existingIndexes =
                 jdbcTemplate.queryForList(
@@ -256,14 +260,12 @@ class DomainIntegrityIT extends AbstractIntegrationTest {
 
         assertThat(existingIndexes)
                 .contains(
-                        "ix_devices_id_customer",
-                        "ix_devices_id_brand_model_type",
-                        "ix_devices_id_technician",
-                        "ix_devices_last_viewed_at",
-                        "ix_device_history_id_device",
-                        "ix_device_history_history_date",
-                        "ix_payments_id_device",
-                        "ix_customer_contact_id_device_last_contact",
+                        "ix_service_orders_id_technician",
+                        "ix_service_orders_last_viewed_at",
+                        "ix_service_order_history_id_service_order",
+                        "ix_service_order_history_history_date",
+                        "ix_payments_id_service_order",
+                        "ix_customer_contact_id_service_order_last_contact",
                         "ix_customer_phones_id_phone",
                         "ix_customers_name_trgm",
                         "ix_customers_email_trgm",
@@ -291,20 +293,20 @@ class DomainIntegrityIT extends AbstractIntegrationTest {
                         "chk_payments_payment_value_positive",
                         "chk_payments_payment_type_valid",
                         "chk_payments_category_valid",
-                        "chk_devices_budget_fee_non_negative",
-                        "chk_devices_service_value_non_negative",
-                        "chk_devices_status_valid",
-                        "chk_devices_departure_after_entry");
+                        "chk_service_orders_budget_fee_non_negative",
+                        "chk_service_orders_service_value_non_negative",
+                        "chk_service_orders_status_valid",
+                        "chk_service_orders_departure_after_entry");
 
         String budgetFeeNullable =
                 jdbcTemplate.queryForObject(
                         "SELECT is_nullable FROM information_schema.columns "
-                                + "WHERE table_name = 'devices' AND column_name = 'budget_fee'",
+                                + "WHERE table_name = 'service_orders' AND column_name = 'budget_fee'",
                         String.class);
         String budgetFeeCollectedNullable =
                 jdbcTemplate.queryForObject(
                         "SELECT is_nullable FROM information_schema.columns "
-                                + "WHERE table_name = 'devices' AND column_name = 'budget_fee_collected'",
+                                + "WHERE table_name = 'service_orders' AND column_name = 'budget_fee_collected'",
                         String.class);
 
         assertThat(budgetFeeNullable).isEqualTo("NO");

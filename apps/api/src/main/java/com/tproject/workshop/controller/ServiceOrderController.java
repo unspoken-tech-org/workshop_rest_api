@@ -2,12 +2,12 @@ package com.tproject.workshop.controller;
 
 import com.tproject.workshop.config.openapi.ApiGlobalResponses;
 import com.tproject.workshop.dto.PageResponse;
-import com.tproject.workshop.dto.deviceStatistics.DeviceStatisticsOutputDtoRecord;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderCreateRequest;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderDepartureDateRequest;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderQuery;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderResponse;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderRevisionRequest;
+import com.tproject.workshop.dto.serviceorder.ServiceOrderStatisticsResponse;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderStatusRequest;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderSummaryResponse;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderUpdateRequest;
@@ -62,7 +62,7 @@ public interface ServiceOrderController {
     @ApiGlobalResponses
     @ApiResponse(responseCode = "200", description = "Statistics computed")
     @GetMapping("/statistics")
-    DeviceStatisticsOutputDtoRecord statistics();
+    ServiceOrderStatisticsResponse statistics();
 
     @Operation(summary = "Find service order", description = "Full order with device history.")
     @ApiGlobalResponses

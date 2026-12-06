@@ -5,7 +5,7 @@ WITH so AS (
            CASE WHEN d.departure_date IS NOT NULL AND COALESCE(d.warranty_days, 0) > 0
                 THEN (d.departure_date::date + d.warranty_days) END AS warranty_until,
            d.closed_at + make_interval(secs => :UNDO_WINDOW_SECONDS) AS undo_until
-    FROM devices d
+    FROM service_orders d
     WHERE d.id = :ORDER_ID
 )
 SELECT jsonb_build_object(
@@ -32,7 +32,7 @@ SELECT jsonb_build_object(
         AND so.closed_at IS NOT NULL
         AND so.undo_until >= LOCALTIMESTAMP
         AND NOT EXISTS (
-            SELECT 1 FROM devices o
+            SELECT 1 FROM service_orders o
             WHERE o.id <> so.id
               AND (o.id_origin_order = so.id
                    OR (o.id_customer_device = so.id_customer_device
@@ -79,7 +79,7 @@ SELECT jsonb_build_object(
             'id', p.id, 'paymentDate', p.payment_date, 'paymentType', p.payment_type,
             'paymentValue', p.payment_value, 'category', p.category, 'receivedBy', p.received_by)
             ORDER BY p.payment_date DESC, p.id DESC)
-        FROM payments p WHERE p.id_device = so.id), '[]'::jsonb),
+        FROM payments p WHERE p.id_service_order = so.id), '[]'::jsonb),
     'customerContacts', COALESCE((
         SELECT jsonb_agg(jsonb_build_object(
             'id', cc.id, 'technicianId', cc.id_technician, 'technicianName', t.technician_name,
@@ -106,13 +106,13 @@ SELECT jsonb_build_object(
         LEFT JOIN customer_devices ocd ON ocd.id = so.id_customer_device
         LEFT JOIN customer_phones cph
                ON cph.id_phone = cc.phone_id AND cph.id_customer = ocd.id_customer
-        WHERE cc.id_device = so.id), '[]'::jsonb),
+        WHERE cc.id_service_order = so.id), '[]'::jsonb),
     'history', COALESCE((
         SELECT jsonb_agg(jsonb_build_object(
             'field', h.field_name, 'oldValue', h.old_value, 'newValue', h.new_value,
             'date', h.history_date)
             ORDER BY h.history_date DESC, h.id DESC)
-        FROM device_history h WHERE h.id_device = so.id), '[]'::jsonb),
+        FROM service_order_history h WHERE h.id_service_order = so.id), '[]'::jsonb),
     'otherOrdersOfSameDevice', COALESCE((
         SELECT jsonb_agg(jsonb_build_object(
             'id', o.id, 'code', 'OS-' || o.id,
@@ -130,7 +130,7 @@ SELECT jsonb_build_object(
             'inWarranty', COALESCE(o.departure_date IS NOT NULL AND COALESCE(o.warranty_days, 0) > 0
                                    AND CURRENT_DATE <= o.departure_date::date + o.warranty_days, false))
             ORDER BY o.entry_date DESC, o.id DESC)
-        FROM devices o
+        FROM service_orders o
         JOIN customer_devices cd ON cd.id = o.id_customer_device
         JOIN customers cu ON cu.id = cd.id_customer
         JOIN brands_models_types bmt ON bmt.id = cd.id_brand_model_type
@@ -152,7 +152,7 @@ SELECT jsonb_build_object(
         JOIN models m ON m.id = bmt.id_model
         JOIN "types" ty ON ty.id = bmt.id_type
         LEFT JOIN LATERAL (
-            SELECT o.id, o.device_status FROM devices o
+            SELECT o.id, o.device_status FROM service_orders o
             WHERE o.id_customer_device = cd.id
             ORDER BY o.entry_date DESC, o.id DESC LIMIT 1) last_o ON true
         WHERE cd.id_customer = (SELECT id_customer FROM customer_devices WHERE id = so.id_customer_device)

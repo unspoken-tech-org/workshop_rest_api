@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.groups.Tuple.tuple;
 
-import com.tproject.workshop.enums.DeviceHistoryFieldEnum;
-import com.tproject.workshop.enums.DeviceStatusEnum;
+import com.tproject.workshop.enums.ServiceOrderHistoryFieldEnum;
+import com.tproject.workshop.enums.ServiceOrderStatusEnum;
 import com.tproject.workshop.errorhandling.ErrorCode;
 import com.tproject.workshop.exception.BadRequestException;
 import com.tproject.workshop.exception.ServiceOrderConflictException;
@@ -42,9 +42,9 @@ class ServiceOrderTest {
                 NOW.minus(Duration.ofDays(2)));
     }
 
-    private static ServiceOrder closedOrder(DeviceStatusEnum status) {
+    private static ServiceOrder closedOrder(ServiceOrderStatusEnum status) {
         ServiceOrder order = openOrder();
-        order.changeStatus(DeviceStatusEnum.PRONTO, NOW.minus(Duration.ofHours(1)));
+        order.changeStatus(ServiceOrderStatusEnum.PRONTO, NOW.minus(Duration.ofHours(1)));
         order.changeStatus(status, NOW);
         return order;
     }
@@ -53,17 +53,17 @@ class ServiceOrderTest {
     void open_shouldStartAsNewWithHistoryAndDefaultWarranty() {
         ServiceOrder order = openOrder();
 
-        assertThat(order.getDeviceStatus()).isEqualTo(DeviceStatusEnum.NOVO);
+        assertThat(order.getDeviceStatus()).isEqualTo(ServiceOrderStatusEnum.NOVO);
         assertThat(order.getWarrantyDays()).isEqualTo(ServiceOrder.DEFAULT_WARRANTY_DAYS);
-        assertThat(order.getCustomer().getIdCustomer()).isEqualTo(1);
+        assertThat(order.getCustomerDevice().getCustomer().getIdCustomer()).isEqualTo(1);
         assertThat(order.getDeviceHistory())
                 .extracting(ServiceOrderHistory::getFieldName, ServiceOrderHistory::getNewValue)
-                .containsExactly(tuple(DeviceHistoryFieldEnum.STATUS.getField(), "NOVO"));
+                .containsExactly(tuple(ServiceOrderHistoryFieldEnum.STATUS.getField(), "NOVO"));
     }
 
     @Test
     void open_shouldLinkOriginAndMarkRevision() {
-        ServiceOrder origin = closedOrder(DeviceStatusEnum.ENTREGUE);
+        ServiceOrder origin = closedOrder(ServiceOrderStatusEnum.ENTREGUE);
 
         ServiceOrder revision =
                 ServiceOrder.open(
@@ -87,7 +87,7 @@ class ServiceOrderTest {
     void changeStatus_shouldStampDepartureAndClosedAt_whenClosing() {
         ServiceOrder order = openOrder();
 
-        order.changeStatus(DeviceStatusEnum.ENTREGUE, NOW);
+        order.changeStatus(ServiceOrderStatusEnum.ENTREGUE, NOW);
 
         assertThat(order.getDepartureDate()).isEqualTo(Timestamp.from(NOW));
         assertThat(order.getClosedAt()).isEqualTo(Timestamp.from(NOW));
@@ -100,7 +100,7 @@ class ServiceOrderTest {
         order.markUrgent(true);
         order.markRevision(true);
 
-        order.changeStatus(DeviceStatusEnum.ENTREGUE, NOW);
+        order.changeStatus(ServiceOrderStatusEnum.ENTREGUE, NOW);
 
         assertThat(order.isUrgency()).isFalse();
         assertThat(order.isRevision()).isTrue();
@@ -108,9 +108,9 @@ class ServiceOrderTest {
 
     @ParameterizedTest
     @EnumSource(
-            value = DeviceStatusEnum.class,
+            value = ServiceOrderStatusEnum.class,
             names = {"NAO_APROVADO", "DESCARTADO"})
-    void changeStatus_shouldClearWarranty_whenStatusHasNoWarranty(DeviceStatusEnum status) {
+    void changeStatus_shouldClearWarranty_whenStatusHasNoWarranty(ServiceOrderStatusEnum status) {
         ServiceOrder order = openOrder();
 
         order.changeStatus(status, NOW);
@@ -120,12 +120,12 @@ class ServiceOrderTest {
 
     @ParameterizedTest
     @EnumSource(
-            value = DeviceStatusEnum.class,
+            value = ServiceOrderStatusEnum.class,
             names = {"ENTREGUE", "DESCARTADO"})
-    void closedOrder_shouldRejectOperationalChanges(DeviceStatusEnum status) {
+    void closedOrder_shouldRejectOperationalChanges(ServiceOrderStatusEnum status) {
         ServiceOrder order = closedOrder(status);
 
-        assertConflict(() -> order.changeStatus(DeviceStatusEnum.NOVO, NOW));
+        assertConflict(() -> order.changeStatus(ServiceOrderStatusEnum.NOVO, NOW));
         assertConflict(() -> order.markUrgent(true));
         assertConflict(() -> order.markRevision(!order.isRevision()));
         assertConflict(() ->
@@ -136,9 +136,9 @@ class ServiceOrderTest {
 
     @Test
     void closedOrder_shouldAcceptRequestThatRepeatsPersistedValues() {
-        ServiceOrder order = closedOrder(DeviceStatusEnum.ENTREGUE);
+        ServiceOrder order = closedOrder(ServiceOrderStatusEnum.ENTREGUE);
 
-        assertThat(order.changeStatus(DeviceStatusEnum.ENTREGUE, NOW)).isFalse();
+        assertThat(order.changeStatus(ServiceOrderStatusEnum.ENTREGUE, NOW)).isFalse();
         assertThat(order.markUrgent(false)).isFalse();
         order.updateDetails("Não liga", null, null, new BigDecimal("50"), null, null);
         order.changeDates(null, order.getDepartureDate().toLocalDateTime());
@@ -178,17 +178,17 @@ class ServiceOrderTest {
         assertThatThrownBy(() -> order.changeWarrantyDays(-1))
                 .isInstanceOf(BadRequestException.class);
 
-        ServiceOrder delivered = closedOrder(DeviceStatusEnum.ENTREGUE);
+        ServiceOrder delivered = closedOrder(ServiceOrderStatusEnum.ENTREGUE);
         assertConflict(() -> delivered.changeWarrantyDays(10));
     }
 
     @Test
     void undoClose_shouldRestorePreviousStatusAndClearDeparture_withinWindow() {
-        ServiceOrder order = closedOrder(DeviceStatusEnum.DESCARTADO);
+        ServiceOrder order = closedOrder(ServiceOrderStatusEnum.DESCARTADO);
 
         order.undoClose(NOW.plus(WINDOW), WINDOW);
 
-        assertThat(order.getDeviceStatus()).isEqualTo(DeviceStatusEnum.PRONTO);
+        assertThat(order.getDeviceStatus()).isEqualTo(ServiceOrderStatusEnum.PRONTO);
         assertThat(order.getDepartureDate()).isNull();
         assertThat(order.getClosedAt()).isNull();
         assertThat(order.getWarrantyDays()).isEqualTo(ServiceOrder.DEFAULT_WARRANTY_DAYS);
@@ -198,22 +198,25 @@ class ServiceOrderTest {
                         ServiceOrderHistory::getOldValue,
                         ServiceOrderHistory::getNewValue)
                 .contains(
-                        tuple(DeviceHistoryFieldEnum.STATUS.getField(), "DESCARTADO", "PRONTO"),
                         tuple(
-                                DeviceHistoryFieldEnum.DEPARTURE_DATE.getField(),
+                                ServiceOrderHistoryFieldEnum.STATUS.getField(),
+                                "DESCARTADO",
+                                "PRONTO"),
+                        tuple(
+                                ServiceOrderHistoryFieldEnum.DEPARTURE_DATE.getField(),
                                 Timestamp.from(NOW).toLocalDateTime().toString(),
                                 ""));
     }
 
     @Test
     void undoClose_shouldRejectAfterWindow() {
-        ServiceOrder order = closedOrder(DeviceStatusEnum.ENTREGUE);
+        ServiceOrder order = closedOrder(ServiceOrderStatusEnum.ENTREGUE);
 
         assertThatThrownBy(() -> order.undoClose(NOW.plus(WINDOW).plusSeconds(1), WINDOW))
                 .isInstanceOf(ServiceOrderConflictException.class)
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.UNDO_CLOSE_EXPIRED);
-        assertThat(order.getDeviceStatus()).isEqualTo(DeviceStatusEnum.ENTREGUE);
+        assertThat(order.getDeviceStatus()).isEqualTo(ServiceOrderStatusEnum.ENTREGUE);
     }
 
     @Test
@@ -237,23 +240,24 @@ class ServiceOrderTest {
     }
 
     @Test
-    void moveToCustomerDevice_shouldCopyLegacyColumnsAndRecordHistory() {
+    void moveToCustomerDevice_shouldLinkTheTargetDeviceAndRecordHistory() {
         ServiceOrder order = openOrder();
         order.getCustomerDevice().setId(10);
-        Customer customer = order.getCustomer();
+        Customer customer = order.getCustomerDevice().getCustomer();
         CustomerDevice target = new CustomerDevice(customer, new BrandsModelsTypes(), List.of(7));
         target.setId(20);
 
         order.moveToCustomerDevice(target);
 
         assertThat(order.getCustomerDevice()).isSameAs(target);
-        assertThat(order.getColorIds()).containsExactly(7);
+        assertThat(order.getCustomerDevice().getColorIds()).containsExactly(7);
         assertThat(order.getDeviceHistory())
                 .extracting(
                         ServiceOrderHistory::getFieldName,
                         ServiceOrderHistory::getOldValue,
                         ServiceOrderHistory::getNewValue)
-                .contains(tuple(DeviceHistoryFieldEnum.CUSTOMER_DEVICE.getField(), "10", "20"));
+                .contains(
+                        tuple(ServiceOrderHistoryFieldEnum.CUSTOMER_DEVICE.getField(), "10", "20"));
     }
 
     @Test
@@ -269,8 +273,8 @@ class ServiceOrderTest {
         assertThat(order.getDeviceHistory())
                 .extracting(ServiceOrderHistory::getFieldName, ServiceOrderHistory::getOldValue)
                 .contains(
-                        tuple(DeviceHistoryFieldEnum.BUDGET_FEE.getField(), "50.00"),
-                        tuple(DeviceHistoryFieldEnum.SERVICE_VALUE.getField(), "200"));
+                        tuple(ServiceOrderHistoryFieldEnum.BUDGET_FEE.getField(), "50.00"),
+                        tuple(ServiceOrderHistoryFieldEnum.SERVICE_VALUE.getField(), "200"));
     }
 
     @Test
@@ -291,10 +295,10 @@ class ServiceOrderTest {
         ServiceOrder order = openOrder();
         order.changeWarrantyDays(45);
 
-        order.changeStatus(DeviceStatusEnum.NAO_APROVADO, NOW);
+        order.changeStatus(ServiceOrderStatusEnum.NAO_APROVADO, NOW);
         assertThat(order.getWarrantyDays()).isNull();
 
-        order.changeStatus(DeviceStatusEnum.APROVADO, NOW);
+        order.changeStatus(ServiceOrderStatusEnum.APROVADO, NOW);
         assertThat(order.getWarrantyDays()).isEqualTo(45);
     }
 

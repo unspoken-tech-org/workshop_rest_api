@@ -8,6 +8,7 @@ import com.tproject.workshop.config.security.RsaKeyProperties;
 import com.tproject.workshop.integration.support.AbstractIntegrationTest;
 import com.tproject.workshop.integration.support.TestAuthClient;
 import com.tproject.workshop.service.auth.JwtService;
+import com.tproject.workshop.support.fixtures.IntegrationFixtures;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.restassured.path.json.JsonPath;
@@ -18,13 +19,13 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpStatus;
-import org.springframework.test.context.jdbc.Sql;
 
 /** Security contract tests for JWT claims, signature integrity, expiration, and revocation (I7). */
-@Sql({"/test-scripts/AuthSetup.sql", "/test-scripts/resetTablesSequence.sql"})
 class JwtSecurityIT extends AbstractIntegrationTest {
 
     private static final String PROTECTED_ENDPOINT = "/v1/brand";
@@ -32,6 +33,17 @@ class JwtSecurityIT extends AbstractIntegrationTest {
     @Autowired private JwtService jwtService;
 
     @Autowired private RsaKeyProperties rsaKeys;
+
+    @Autowired private ApplicationContext context;
+
+    private long adminApiKeyId;
+
+    @BeforeEach
+    void seedApiKeys() {
+        IntegrationFixtures fixtures = new IntegrationFixtures(jdbcTemplate, context);
+        adminApiKeyId = fixtures.adminApiKey();
+        fixtures.serviceApiKey();
+    }
 
     @Test
     void shouldIssueJwtWithExpectedClaimsAndRoles() {
@@ -47,7 +59,7 @@ class JwtSecurityIT extends AbstractIntegrationTest {
         assertThat(adminClaims.getAudience()).containsExactly("workshop-api");
         assertThat(adminClaims.getSubject()).isEqualTo("test_app");
         assertThat(adminClaims.getExpiration()).isAfter(adminClaims.getIssuedAt());
-        assertThat(adminClaims.get("apiKeyId", Number.class).longValue()).isEqualTo(1L);
+        assertThat(adminClaims.get("apiKeyId", Number.class).longValue()).isEqualTo(adminApiKeyId);
         assertThat(adminClaims.get("tv", Number.class).longValue()).isEqualTo(1L);
         assertThat(adminClaims.get("roles", List.class)).containsExactly("ROLE_ADMIN");
 
@@ -117,7 +129,7 @@ class JwtSecurityIT extends AbstractIntegrationTest {
         assertUnauthorized(accessToken);
 
         String freshToken = authenticate(TestAuthClient.MOBILE_API_KEY).getString("accessToken");
-        jdbcTemplate.update("UPDATE api_keys SET active = false WHERE id = 1");
+        jdbcTemplate.update("UPDATE api_keys SET active = false WHERE id = ?", adminApiKeyId);
         assertUnauthorized(freshToken);
     }
 
@@ -157,7 +169,7 @@ class JwtSecurityIT extends AbstractIntegrationTest {
                 .issuedAt(Date.from(now.minusSeconds(120)))
                 .expiration(Date.from(expiration))
                 .id(UUID.randomUUID().toString())
-                .claim("apiKeyId", 1L)
+                .claim("apiKeyId", adminApiKeyId)
                 .claim("roles", List.of("ROLE_ADMIN"))
                 .claim("tv", 0L)
                 .signWith(rsaKeys.privateKey(), Jwts.SIG.RS256)

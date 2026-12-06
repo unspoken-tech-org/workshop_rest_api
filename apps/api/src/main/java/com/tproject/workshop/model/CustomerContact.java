@@ -2,7 +2,7 @@ package com.tproject.workshop.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.tproject.workshop.enums.ContactDeliveryStatus;
-import com.tproject.workshop.enums.DeviceStatusEnum;
+import com.tproject.workshop.enums.ServiceOrderStatusEnum;
 import jakarta.persistence.*;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
@@ -23,7 +23,7 @@ public class CustomerContact {
     @Column(name = "id", updatable = false)
     private Integer id;
 
-    @Column(name = "id_device", nullable = false)
+    @Column(name = "id_service_order", nullable = false)
     private int deviceId;
 
     /** Null on automated contacts of orders without a technician (see V25). */
@@ -60,7 +60,7 @@ public class CustomerContact {
     @JsonIgnore
     @Enumerated(EnumType.STRING)
     @Column(name = "device_status")
-    private DeviceStatusEnum deviceStatus;
+    private ServiceOrderStatusEnum deviceStatus;
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)

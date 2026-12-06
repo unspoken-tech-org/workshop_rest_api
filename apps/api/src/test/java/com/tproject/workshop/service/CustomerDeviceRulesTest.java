@@ -3,7 +3,7 @@ package com.tproject.workshop.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.tproject.workshop.enums.DeviceStatusEnum;
+import com.tproject.workshop.enums.ServiceOrderStatusEnum;
 import com.tproject.workshop.errorhandling.ErrorCode;
 import com.tproject.workshop.exception.ServiceOrderConflictException;
 import com.tproject.workshop.service.CustomerDeviceRules.DeviceSnapshot;
@@ -50,7 +50,7 @@ class CustomerDeviceRulesTest {
                 new Visit(
                         1,
                         10,
-                        DeviceStatusEnum.ENTREGUE,
+                        ServiceOrderStatusEnum.ENTREGUE,
                         Instant.parse("2026-01-01T12:00:00Z"),
                         Instant.parse("2026-01-10T18:00:00Z"),
                         Instant.parse("2026-01-10T18:00:00Z"));
@@ -58,7 +58,7 @@ class CustomerDeviceRulesTest {
                 new Visit(
                         2,
                         11,
-                        DeviceStatusEnum.ENTREGUE,
+                        ServiceOrderStatusEnum.ENTREGUE,
                         Instant.parse("2026-01-10T14:00:00Z"),
                         Instant.parse("2026-01-20T18:00:00Z"),
                         Instant.parse("2026-01-20T18:00:00Z"));
@@ -72,7 +72,7 @@ class CustomerDeviceRulesTest {
                 new Visit(
                         1,
                         10,
-                        DeviceStatusEnum.ENTREGUE,
+                        ServiceOrderStatusEnum.ENTREGUE,
                         Instant.parse("2026-01-01T12:00:00Z"),
                         Instant.parse("2026-01-12T18:00:00Z"),
                         Instant.parse("2026-01-12T18:00:00Z"));
@@ -80,7 +80,7 @@ class CustomerDeviceRulesTest {
                 new Visit(
                         2,
                         11,
-                        DeviceStatusEnum.ENTREGUE,
+                        ServiceOrderStatusEnum.ENTREGUE,
                         Instant.parse("2026-01-10T14:00:00Z"),
                         Instant.parse("2026-01-20T18:00:00Z"),
                         Instant.parse("2026-01-20T18:00:00Z"));
@@ -94,7 +94,7 @@ class CustomerDeviceRulesTest {
                 new Visit(
                         1,
                         10,
-                        DeviceStatusEnum.ENTREGUE,
+                        ServiceOrderStatusEnum.ENTREGUE,
                         Instant.parse("2026-01-01T12:00:00Z"),
                         null,
                         Instant.parse("2026-01-05T12:00:00Z"));
@@ -102,7 +102,7 @@ class CustomerDeviceRulesTest {
                 new Visit(
                         2,
                         11,
-                        DeviceStatusEnum.NOVO,
+                        ServiceOrderStatusEnum.NOVO,
                         Instant.parse("2026-01-06T12:00:00Z"),
                         null,
                         null);
@@ -121,7 +121,7 @@ class CustomerDeviceRulesTest {
                                 new Visit(
                                         1,
                                         10,
-                                        DeviceStatusEnum.DESCARTADO,
+                                        ServiceOrderStatusEnum.DESCARTADO,
                                         Instant.parse("2026-01-01T12:00:00Z"),
                                         Instant.parse("2026-01-05T12:00:00Z"),
                                         Instant.parse("2026-01-05T12:00:00Z"))));
@@ -134,7 +134,7 @@ class CustomerDeviceRulesTest {
                                 new Visit(
                                         2,
                                         11,
-                                        DeviceStatusEnum.ENTREGUE,
+                                        ServiceOrderStatusEnum.ENTREGUE,
                                         Instant.parse("2026-02-01T12:00:00Z"),
                                         Instant.parse("2026-02-05T12:00:00Z"),
                                         Instant.parse("2026-02-05T12:00:00Z"))));
@@ -172,7 +172,7 @@ class CustomerDeviceRulesTest {
                                 new Visit(
                                         1,
                                         1,
-                                        DeviceStatusEnum.ENTREGUE,
+                                        ServiceOrderStatusEnum.ENTREGUE,
                                         Instant.parse("2026-01-01T12:00:00Z"),
                                         Instant.parse("2026-01-10T12:00:00Z"),
                                         null)));
@@ -185,7 +185,7 @@ class CustomerDeviceRulesTest {
                                 new Visit(
                                         2,
                                         2,
-                                        DeviceStatusEnum.ENTREGUE,
+                                        ServiceOrderStatusEnum.ENTREGUE,
                                         Instant.parse("2026-01-05T12:00:00Z"),
                                         Instant.parse("2026-01-15T12:00:00Z"),
                                         null)));
@@ -198,7 +198,7 @@ class CustomerDeviceRulesTest {
                                 new Visit(
                                         3,
                                         3,
-                                        DeviceStatusEnum.ENTREGUE,
+                                        ServiceOrderStatusEnum.ENTREGUE,
                                         Instant.parse("2026-02-01T12:00:00Z"),
                                         Instant.parse("2026-02-10T12:00:00Z"),
                                         null)));

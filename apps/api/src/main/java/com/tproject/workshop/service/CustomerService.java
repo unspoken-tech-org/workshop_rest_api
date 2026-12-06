@@ -6,7 +6,7 @@ import com.tproject.workshop.dto.customer.CustomerFilterDto;
 import com.tproject.workshop.dto.customer.CustomerListOutputDto;
 import com.tproject.workshop.dto.customer.CustomerOutputDto;
 import com.tproject.workshop.dto.customer.InputCustomerDtoRecord;
-import com.tproject.workshop.dto.device.MinifiedDeviceTableOutputDto;
+import com.tproject.workshop.dto.serviceorder.MinifiedDeviceTableOutputDto;
 import com.tproject.workshop.events.observability.ObservabilityEventCatalog;
 import com.tproject.workshop.events.observability.ObservabilityEventRecorder;
 import com.tproject.workshop.exception.BadRequestException;
@@ -20,8 +20,8 @@ import com.tproject.workshop.model.Phone;
 import com.tproject.workshop.model.ServiceOrder;
 import com.tproject.workshop.repository.CustomerPhoneRepository;
 import com.tproject.workshop.repository.CustomerRepository;
-import com.tproject.workshop.repository.DeviceRepository;
 import com.tproject.workshop.repository.PhoneRepository;
+import com.tproject.workshop.repository.ServiceOrderRepository;
 import com.tproject.workshop.utils.UtilsString;
 import com.tproject.workshop.validation.CpfCnpjValidator;
 import java.util.ArrayList;
@@ -47,7 +47,7 @@ public class CustomerService {
     private final CustomerRepository customerRepository;
     private final PhoneRepository phoneRepository;
     private final CustomerPhoneRepository customerPhoneRepository;
-    private final DeviceRepository deviceRepository;
+    private final ServiceOrderRepository serviceOrderRepository;
     private final ObservabilityEventRecorder eventRecorder;
 
     public CustomerOutputDto findById(int id) {
@@ -78,7 +78,8 @@ public class CustomerService {
                         .toList();
 
         List<ServiceOrder> devices =
-                deviceRepository.findByCustomerDeviceCustomerIdCustomerOrderByEntryDateDesc(id);
+                serviceOrderRepository.findByCustomerDeviceCustomerIdCustomerOrderByEntryDateDesc(
+                        id);
         List<MinifiedDeviceTableOutputDto> customerDevices =
                 devices.stream().map(this::mapDeviceToMinifiedDto).toList();
 

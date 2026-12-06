@@ -5,7 +5,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDate;
 import java.util.List;
 
-/** Filters of the service order list, including the q lookup (parity with /v1/device/filter). */
+/** Filters of the service order list, including the q lookup (decision 10). */
 public record ServiceOrderQuery(
         String q,
         List<String> status,

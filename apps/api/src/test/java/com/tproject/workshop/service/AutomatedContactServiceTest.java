@@ -7,11 +7,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.tproject.workshop.enums.ContactDeliveryStatus;
-import com.tproject.workshop.enums.DeviceStatusEnum;
 import com.tproject.workshop.enums.NotificationTemplateKey;
+import com.tproject.workshop.enums.ServiceOrderStatusEnum;
 import com.tproject.workshop.integration.support.TestClock;
+import com.tproject.workshop.model.BrandsModelsTypes;
 import com.tproject.workshop.model.Customer;
 import com.tproject.workshop.model.CustomerContact;
+import com.tproject.workshop.model.CustomerDevice;
 import com.tproject.workshop.model.CustomerPhone;
 import com.tproject.workshop.model.CustomerPhoneId;
 import com.tproject.workshop.model.Phone;
@@ -21,7 +23,7 @@ import com.tproject.workshop.notification.whatsapp.WhatsAppObservability;
 import com.tproject.workshop.notification.whatsapp.WhatsAppObservability.SkipReason;
 import com.tproject.workshop.repository.CustomerContactRepository;
 import com.tproject.workshop.repository.CustomerPhoneRepository;
-import com.tproject.workshop.repository.DeviceRepository;
+import com.tproject.workshop.repository.ServiceOrderRepository;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -42,7 +44,7 @@ class AutomatedContactServiceTest {
     private static final NotificationTemplateKey READY =
             NotificationTemplateKey.SERVICE_ORDER_READY;
 
-    @Mock private DeviceRepository deviceRepository;
+    @Mock private ServiceOrderRepository serviceOrderRepository;
     @Mock private CustomerPhoneRepository customerPhoneRepository;
     @Mock private CustomerContactRepository customerContactRepository;
     @Mock private NotificationTemplateService notificationTemplateService;
@@ -56,9 +58,10 @@ class AutomatedContactServiceTest {
         customer.setIdCustomer(CUSTOMER_ID);
         ServiceOrder order = new ServiceOrder();
         order.setId(ORDER_ID);
-        order.setCustomer(customer);
+        order.assignCustomerDevice(
+                new CustomerDevice(customer, new BrandsModelsTypes(), List.of()));
         order.setTechnician(technician);
-        ReflectionTestUtils.setField(order, "deviceStatus", DeviceStatusEnum.PRONTO);
+        ReflectionTestUtils.setField(order, "deviceStatus", ServiceOrderStatusEnum.PRONTO);
         return order;
     }
 
@@ -80,7 +83,7 @@ class AutomatedContactServiceTest {
     }
 
     private void stubOrder(Technician technician) {
-        when(deviceRepository.findById(ORDER_ID)).thenReturn(Optional.of(order(technician)));
+        when(serviceOrderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order(technician)));
     }
 
     @Test
@@ -98,7 +101,12 @@ class AutomatedContactServiceTest {
         assertThat(draft)
                 .contains(
                         new AutomatedContactService.Draft(
-                                ORDER_ID, 2, 7, "11987654321", "Pronto!", DeviceStatusEnum.PRONTO));
+                                ORDER_ID,
+                                2,
+                                7,
+                                "11987654321",
+                                "Pronto!",
+                                ServiceOrderStatusEnum.PRONTO));
     }
 
     @Test
@@ -152,7 +160,7 @@ class AutomatedContactServiceTest {
 
     @Test
     void shouldSkipAndReportReason_whenTheOrderDoesNotExist() {
-        when(deviceRepository.findById(ORDER_ID)).thenReturn(Optional.empty());
+        when(serviceOrderRepository.findById(ORDER_ID)).thenReturn(Optional.empty());
 
         assertThat(service.prepare(READY, ORDER_ID, null, null)).isEmpty();
         verify(observability).notificationSkipped(READY, SkipReason.ORDER_NOT_FOUND);
@@ -210,7 +218,7 @@ class AutomatedContactServiceTest {
                                 7,
                                 "11987654321",
                                 "Pronto!",
-                                DeviceStatusEnum.PRONTO));
+                                ServiceOrderStatusEnum.PRONTO));
     }
 
     @Test
@@ -219,7 +227,7 @@ class AutomatedContactServiceTest {
                 .thenAnswer(invocation -> invocation.getArgument(0));
         AutomatedContactService.Draft draft =
                 new AutomatedContactService.Draft(
-                        ORDER_ID, null, null, null, "Pronto!", DeviceStatusEnum.PRONTO);
+                        ORDER_ID, null, null, null, "Pronto!", ServiceOrderStatusEnum.PRONTO);
 
         CustomerContact contact = service.record(draft, ContactDeliveryStatus.FAILED);
 
@@ -234,7 +242,7 @@ class AutomatedContactServiceTest {
                 .thenAnswer(invocation -> invocation.getArgument(0));
         AutomatedContactService.Draft draft =
                 new AutomatedContactService.Draft(
-                        ORDER_ID, 2, 7, "11987654321", "Pronto!", DeviceStatusEnum.PRONTO);
+                        ORDER_ID, 2, 7, "11987654321", "Pronto!", ServiceOrderStatusEnum.PRONTO);
 
         CustomerContact contact = service.record(draft, ContactDeliveryStatus.FAILED);
 

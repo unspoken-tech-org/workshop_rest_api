@@ -6,21 +6,29 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.tproject.workshop.integration.support.AbstractIntegrationTest;
 import com.tproject.workshop.model.ApiKey;
 import com.tproject.workshop.repository.ApiKeyRepository;
+import com.tproject.workshop.support.fixtures.IntegrationFixtures;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.context.jdbc.Sql;
+import org.springframework.context.ApplicationContext;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@Sql({"/test-scripts/AuthSetup.sql", "/test-scripts/resetTablesSequence.sql"})
 class ApiKeyTokenVersionIT extends AbstractIntegrationTest {
-
-    private static final long API_KEY_ID = 1L;
 
     @Autowired private ApiKeyRepository apiKeyRepository;
 
     @Autowired private TransactionTemplate transactionTemplate;
+
+    @Autowired private ApplicationContext context;
+
+    private long apiKeyId;
+
+    @BeforeEach
+    void seedApiKey() {
+        apiKeyId = new IntegrationFixtures(jdbcTemplate, context).adminApiKey();
+    }
 
     @Test
     @DisplayName("incrementAndGetTokenVersion returns 1 then 2 via native UPDATE ... RETURNING")
@@ -29,10 +37,10 @@ class ApiKeyTokenVersionIT extends AbstractIntegrationTest {
 
         Long first =
                 transactionTemplate.execute(
-                        status -> apiKeyRepository.incrementAndGetTokenVersion(API_KEY_ID));
+                        status -> apiKeyRepository.incrementAndGetTokenVersion(apiKeyId));
         Long second =
                 transactionTemplate.execute(
-                        status -> apiKeyRepository.incrementAndGetTokenVersion(API_KEY_ID));
+                        status -> apiKeyRepository.incrementAndGetTokenVersion(apiKeyId));
 
         assertThat(first).isEqualTo(1L);
         assertThat(second).isEqualTo(2L);
@@ -42,7 +50,7 @@ class ApiKeyTokenVersionIT extends AbstractIntegrationTest {
     @Test
     @DisplayName("incrementAndGetTokenVersion requires a caller transaction")
     void shouldRequireTransaction() {
-        assertThatThrownBy(() -> apiKeyRepository.incrementAndGetTokenVersion(API_KEY_ID))
+        assertThatThrownBy(() -> apiKeyRepository.incrementAndGetTokenVersion(apiKeyId))
                 .isInstanceOf(IllegalTransactionStateException.class);
         assertThat(currentTokenVersion()).isZero();
     }
@@ -50,11 +58,11 @@ class ApiKeyTokenVersionIT extends AbstractIntegrationTest {
     @Test
     @DisplayName("Saving a stale ApiKey entity never rolls token_version back")
     void shouldNotOverwriteTokenVersionFromStaleEntity() {
-        ApiKey stale = apiKeyRepository.findById(API_KEY_ID).orElseThrow();
+        ApiKey stale = apiKeyRepository.findById(apiKeyId).orElseThrow();
         assertThat(stale.getTokenVersion()).isZero();
 
         transactionTemplate.execute(
-                status -> apiKeyRepository.incrementAndGetTokenVersion(API_KEY_ID));
+                status -> apiKeyRepository.incrementAndGetTokenVersion(apiKeyId));
 
         stale.setDescription("touched");
         apiKeyRepository.save(stale);
@@ -64,6 +72,6 @@ class ApiKeyTokenVersionIT extends AbstractIntegrationTest {
 
     private long currentTokenVersion() {
         return jdbcTemplate.queryForObject(
-                "SELECT token_version FROM api_keys WHERE id = ?", Long.class, API_KEY_ID);
+                "SELECT token_version FROM api_keys WHERE id = ?", Long.class, apiKeyId);
     }
 }

@@ -1,8 +1,8 @@
 package com.tproject.workshop.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.tproject.workshop.enums.DeviceHistoryFieldEnum;
-import com.tproject.workshop.enums.DeviceStatusEnum;
+import com.tproject.workshop.enums.ServiceOrderHistoryFieldEnum;
+import com.tproject.workshop.enums.ServiceOrderStatusEnum;
 import com.tproject.workshop.exception.BadRequestException;
 import com.tproject.workshop.exception.ServiceOrderConflictException;
 import jakarta.persistence.*;
@@ -33,7 +33,7 @@ import org.hibernate.annotations.UpdateTimestamp;
 @NoArgsConstructor
 @FieldNameConstants(asEnum = true)
 @Entity
-@Table(name = "devices")
+@Table(name = "service_orders")
 public class ServiceOrder {
 
     @Id
@@ -79,9 +79,6 @@ public class ServiceOrder {
     @Setter(AccessLevel.NONE)
     private boolean revision;
 
-    @Column(name = "color_ids", nullable = false)
-    private List<Integer> colorIds;
-
     @UpdateTimestamp
     @Column(name = "last_update")
     private Timestamp lastUpdate;
@@ -93,38 +90,25 @@ public class ServiceOrder {
     @Column(name = "version", nullable = false)
     private Long version = 0L;
 
-    @ManyToOne(cascade = CascadeType.MERGE, fetch = FetchType.LAZY)
-    @JoinColumn(name = "id_customer")
-    @ToString.Exclude
-    private Customer customer;
-
     @JsonIgnore
     @Enumerated(EnumType.STRING)
     @Column(name = "device_status")
     @Setter(AccessLevel.NONE)
-    private DeviceStatusEnum deviceStatus;
+    private ServiceOrderStatusEnum deviceStatus;
 
     @ManyToOne(cascade = CascadeType.MERGE, fetch = FetchType.LAZY)
     @JoinColumn(name = "id_technician")
     @ToString.Exclude
     private Technician technician;
 
-    @ManyToOne(cascade = CascadeType.MERGE, fetch = FetchType.LAZY)
-    @JoinColumn(name = "id_brand_model_type")
-    @ToString.Exclude
-    private BrandsModelsTypes brandsModelsTypes;
-
     @OneToMany(mappedBy = "device", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     @ToString.Exclude
     @Setter(AccessLevel.NONE)
     private List<ServiceOrderHistory> deviceHistory = new ArrayList<>();
 
-    /**
-     * Physical device of this visit. Null only for rows inserted without it, which the database
-     * trigger {@code trg_devices_fill_customer_device} completes.
-     */
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "id_customer_device")
+    /** Physical device of this visit: source of its customer, type/brand/model and colors. */
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "id_customer_device", nullable = false)
     @ToString.Exclude
     @Setter(AccessLevel.NONE)
     private CustomerDevice customerDevice;
@@ -207,37 +191,32 @@ public class ServiceOrder {
         order.observation = observation;
         order.budgetFee = Objects.requireNonNullElse(budgetFee, BigDecimal.ZERO);
         order.technician = technician;
-        order.deviceStatus = DeviceStatusEnum.NOVO;
+        order.deviceStatus = ServiceOrderStatusEnum.NOVO;
         order.entryDate = Timestamp.from(now);
-        order.addHistory(DeviceHistoryFieldEnum.STATUS, "", DeviceStatusEnum.NOVO.name());
+        order.addHistory(
+                ServiceOrderHistoryFieldEnum.STATUS, "", ServiceOrderStatusEnum.NOVO.name());
         if (urgency) {
             order.urgency = true;
-            order.addHistory(DeviceHistoryFieldEnum.URGENCY, "", "true");
+            order.addHistory(ServiceOrderHistoryFieldEnum.URGENCY, "", "true");
         }
         if (revision) {
             order.revision = true;
-            order.addHistory(DeviceHistoryFieldEnum.REVISION, "", "true");
+            order.addHistory(ServiceOrderHistoryFieldEnum.REVISION, "", "true");
             order.clearChargeableValues();
         }
         return order;
     }
 
-    /**
-     * Links the physical device and copies its customer, type/brand/model and colors to the legacy
-     * columns, which the previous API image still reads until the contraction migration.
-     */
+    /** Links the physical device of this visit. */
     public void assignCustomerDevice(CustomerDevice device) {
-        this.customerDevice = device;
-        this.customer = device.getCustomer();
-        this.brandsModelsTypes = device.getBrandsModelsTypes();
-        this.colorIds = device.getColorIds();
+        this.customerDevice = Objects.requireNonNull(device, "device");
     }
 
     /** Moves the order to another physical device of the same customer (device merge). */
     public void moveToCustomerDevice(CustomerDevice target) {
         if (customerDevice != null && customerDevice.getId() != target.getId()) {
             addHistory(
-                    DeviceHistoryFieldEnum.CUSTOMER_DEVICE,
+                    ServiceOrderHistoryFieldEnum.CUSTOMER_DEVICE,
                     String.valueOf(customerDevice.getId()),
                     String.valueOf(target.getId()));
         }
@@ -255,18 +234,18 @@ public class ServiceOrder {
      *
      * @return whether the status changed
      */
-    public boolean changeStatus(DeviceStatusEnum newStatus, Instant now) {
+    public boolean changeStatus(ServiceOrderStatusEnum newStatus, Instant now) {
         Objects.requireNonNull(newStatus, "newStatus");
         if (newStatus == deviceStatus) {
             return false;
         }
         ensureOpen();
-        DeviceStatusEnum previous = deviceStatus;
+        ServiceOrderStatusEnum previous = deviceStatus;
         if (newStatus.resetsUrgency() && urgency) {
-            addHistory(DeviceHistoryFieldEnum.URGENCY, "true", "false");
+            addHistory(ServiceOrderHistoryFieldEnum.URGENCY, "true", "false");
             urgency = false;
         }
-        addHistory(DeviceHistoryFieldEnum.STATUS, previous.name(), newStatus.name());
+        addHistory(ServiceOrderHistoryFieldEnum.STATUS, previous.name(), newStatus.name());
         deviceStatus = newStatus;
         if (newStatus.isClosed()) {
             if (departureDate == null) {
@@ -276,10 +255,13 @@ public class ServiceOrder {
         }
         if (!newStatus.allowsWarranty()) {
             if (warrantyDays != null) {
-                addHistory(DeviceHistoryFieldEnum.WARRANTY_DAYS, String.valueOf(warrantyDays), "");
+                addHistory(
+                        ServiceOrderHistoryFieldEnum.WARRANTY_DAYS,
+                        String.valueOf(warrantyDays),
+                        "");
             }
             warrantyDays = null;
-        } else if (previous == DeviceStatusEnum.NAO_APROVADO && !newStatus.isClosed()) {
+        } else if (previous == ServiceOrderStatusEnum.NAO_APROVADO && !newStatus.isClosed()) {
             restoreWarrantyDays();
         }
         return true;
@@ -294,7 +276,7 @@ public class ServiceOrder {
         }
         ensureOpen();
         addHistory(
-                DeviceHistoryFieldEnum.URGENCY,
+                ServiceOrderHistoryFieldEnum.URGENCY,
                 String.valueOf(urgency),
                 String.valueOf(newUrgency));
         urgency = newUrgency;
@@ -310,7 +292,7 @@ public class ServiceOrder {
         }
         ensureOpen();
         addHistory(
-                DeviceHistoryFieldEnum.REVISION,
+                ServiceOrderHistoryFieldEnum.REVISION,
                 String.valueOf(revision),
                 String.valueOf(newRevision));
         revision = newRevision;
@@ -335,11 +317,11 @@ public class ServiceOrder {
             throw new BadRequestException(
                     "A OS de origem %d pertence a outro aparelho", origin.getId());
         }
-        if (origin.getDeviceStatus() != DeviceStatusEnum.ENTREGUE) {
+        if (origin.getDeviceStatus() != ServiceOrderStatusEnum.ENTREGUE) {
             throw new BadRequestException("A OS de origem %d não está entregue", origin.getId());
         }
         addHistory(
-                DeviceHistoryFieldEnum.ORIGIN_ORDER,
+                ServiceOrderHistoryFieldEnum.ORIGIN_ORDER,
                 originOrder == null ? "" : String.valueOf(originOrder.getId()),
                 String.valueOf(origin.getId()));
         originOrder = origin;
@@ -347,7 +329,7 @@ public class ServiceOrder {
 
     /** Records why a revision was accepted outside the warranty (decision 13). */
     public void noteWarranty(String note) {
-        addHistory(DeviceHistoryFieldEnum.WARRANTY_NOTE, "", note);
+        addHistory(ServiceOrderHistoryFieldEnum.WARRANTY_NOTE, "", note);
     }
 
     /**
@@ -374,7 +356,7 @@ public class ServiceOrder {
             return;
         }
         addHistory(
-                DeviceHistoryFieldEnum.DEPARTURE_DATE,
+                ServiceOrderHistoryFieldEnum.DEPARTURE_DATE,
                 departureDate == null ? "" : departureDate.toLocalDateTime().toString(),
                 newDepartureDate.toString());
         departureDate = requested;
@@ -402,10 +384,11 @@ public class ServiceOrder {
 
     private void clearChargeableValues() {
         if (budgetFee != null && budgetFee.signum() != 0) {
-            addHistory(DeviceHistoryFieldEnum.BUDGET_FEE, budgetFee.toPlainString(), "0");
+            addHistory(ServiceOrderHistoryFieldEnum.BUDGET_FEE, budgetFee.toPlainString(), "0");
         }
         if (serviceValue != null && serviceValue.signum() != 0) {
-            addHistory(DeviceHistoryFieldEnum.SERVICE_VALUE, serviceValue.toPlainString(), "0");
+            addHistory(
+                    ServiceOrderHistoryFieldEnum.SERVICE_VALUE, serviceValue.toPlainString(), "0");
         }
         budgetFee = BigDecimal.ZERO;
         serviceValue = serviceValue == null ? null : BigDecimal.ZERO;
@@ -416,7 +399,7 @@ public class ServiceOrder {
         warrantyDays =
                 deviceHistory.stream()
                         .filter(h ->
-                                DeviceHistoryFieldEnum.WARRANTY_DAYS
+                                ServiceOrderHistoryFieldEnum.WARRANTY_DAYS
                                         .getField()
                                         .equals(h.getFieldName()))
                         .filter(h -> h.getNewValue().isBlank() && !h.getOldValue().isBlank())
@@ -533,11 +516,11 @@ public class ServiceOrder {
         if (closedAt == null || closedAt.toInstant().plus(window).isBefore(now)) {
             throw ServiceOrderConflictException.undoCloseExpired(id);
         }
-        DeviceStatusEnum previous = statusBeforeClosing();
-        addHistory(DeviceHistoryFieldEnum.STATUS, deviceStatus.name(), previous.name());
+        ServiceOrderStatusEnum previous = statusBeforeClosing();
+        addHistory(ServiceOrderHistoryFieldEnum.STATUS, deviceStatus.name(), previous.name());
         if (departureDate != null) {
             addHistory(
-                    DeviceHistoryFieldEnum.DEPARTURE_DATE,
+                    ServiceOrderHistoryFieldEnum.DEPARTURE_DATE,
                     departureDate.toLocalDateTime().toString(),
                     "");
         }
@@ -549,15 +532,16 @@ public class ServiceOrder {
         }
     }
 
-    private DeviceStatusEnum statusBeforeClosing() {
+    private ServiceOrderStatusEnum statusBeforeClosing() {
         String current = deviceStatus.name();
         return deviceHistory.stream()
-                .filter(h -> DeviceHistoryFieldEnum.STATUS.getField().equals(h.getFieldName()))
+                .filter(h ->
+                        ServiceOrderHistoryFieldEnum.STATUS.getField().equals(h.getFieldName()))
                 .filter(h -> current.equals(h.getNewValue()))
                 .max(HISTORY_ORDER)
                 .map(ServiceOrderHistory::getOldValue)
                 .filter(old -> !old.isBlank())
-                .map(DeviceStatusEnum::valueOf)
+                .map(ServiceOrderStatusEnum::valueOf)
                 .filter(old -> !old.isClosed())
                 .orElseThrow(() -> ServiceOrderConflictException.undoCloseExpired(id));
     }
@@ -568,7 +552,7 @@ public class ServiceOrder {
         }
     }
 
-    private void addHistory(DeviceHistoryFieldEnum field, String oldValue, String newValue) {
+    private void addHistory(ServiceOrderHistoryFieldEnum field, String oldValue, String newValue) {
         deviceHistory.add(new ServiceOrderHistory(field.getField(), oldValue, newValue, this));
     }
 

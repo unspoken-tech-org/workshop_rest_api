@@ -15,7 +15,7 @@ Violações pré-existentes no código legado estão congeladas via `FreezingArc
 | **DTOs** | `record` imutável em `dto/<dominio>/` terminado em `Request`, `Response` ou `Query`, com `static from(Entity)` quando aplicável **(ArchUnit)**. | Classes mutáveis com sufixos legados (`*InputDto*`, `*OutputDto*`, `*Record` no nome). |
 | **Entidades JPA** | Classes `@Entity` em `model/` com `@Getter`/`@Setter` explícitos (ou métodos de domínio), **nunca** `@Data` **(ArchUnit)**. | `@Data` em entidades JPA (gera `equals`/`hashCode`/`toString` problemáticos com proxies Hibernate). |
 | **Injeção de dependência** | Beans Spring (`@Service`, `@RestController`, `@Component`) usam `@RequiredArgsConstructor` e campos `private final`, nunca `@AllArgsConstructor` **(ArchUnit)**. | `@AllArgsConstructor` ou `@Autowired` em campos. |
-| **Pacotes** | Pacote de utilitários é `utils/` (plural); nomes de pacotes em lowercase sem camelCase ou snake_case **(ArchUnit)**. | Pacote `util/` (singular), `dto/deviceStatistics/`, `dto/typesBrandsModels/`, `utils/filter_utils/`. |
+| **Pacotes** | Pacote de utilitários é `utils/` (plural); nomes de pacotes em lowercase sem camelCase ou snake_case **(ArchUnit)**. | Pacote `util/` (singular), `dto/typesBrandsModels/`, `utils/filter_utils/`. |
 | **Exceções** | Exceções de domínio estendem a base comum (`DomainException` ou subclasse mapeada) e são tratadas em `GlobalExceptionHandler`. | Exceções soltas estendendo `RuntimeException` diretamente sem mapeamento central. |
 | **Queries complexas** | Repositórios JDBC em `repository/jdbc/impl/` lendo SQL externo em `apps/api/src/main/resources/db/query/`. | SQL inline complexo em strings Java ou JPQL pesado para relatórios. |
 | **Segurança** | `config.security` não depende de `controller` **(ArchUnit)**. | Acoplamento reverso de filtros de segurança em controllers. |
@@ -50,6 +50,6 @@ Violações pré-existentes no código legado estão congeladas via `FreezingArc
    - Em ITs, `Instant.now()` é aceito apenas para preparar dados ou calcular prazos de espera, nunca em assertions exatas contra o horário do servidor.
 8. **Isolamento sem ordem e sem IDs fixos:**
    - Proibido `@TestMethodOrder` / `@Order` em testes novos.
-   - Cada teste prepara o mínimo de dados que precisa via builders em `support/fixtures/` ou helper explícito, deixando o banco gerar os IDs e usando o ID retornado nas assertions (sem depender de `resetTablesSequence.sql`).
+   - Cada teste prepara o mínimo de dados que precisa via builders em `support/fixtures/` ou helper explícito, deixando o banco gerar os IDs e usando o ID retornado nas assertions (o `DatabaseCleaner` já reinicia as sequences a cada método).
 9. **Cache de contexto Spring preservado:**
    - Nunca adicionar `@DirtiesContext`, `@MockitoBean` ou `@TestPropertySource` divergente em subclasses de `AbstractIntegrationTest`, para manter 1 único contexto Spring na suíte inteira.

@@ -1,7 +1,7 @@
 package com.tproject.workshop.dto.customer;
 
 import com.tproject.workshop.dto.cellphone.CellPhoneOutputDeviceDto;
-import com.tproject.workshop.dto.device.MinifiedDeviceTableOutputDto;
+import com.tproject.workshop.dto.serviceorder.MinifiedDeviceTableOutputDto;
 import java.time.LocalDateTime;
 import java.util.List;
 import lombok.AllArgsConstructor;

@@ -9,8 +9,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.tproject.workshop.enums.ContactDeliveryStatus;
-import com.tproject.workshop.enums.DeviceStatusEnum;
 import com.tproject.workshop.enums.NotificationTemplateKey;
+import com.tproject.workshop.enums.ServiceOrderStatusEnum;
 import com.tproject.workshop.notification.whatsapp.WhatsAppDeliveryException;
 import com.tproject.workshop.notification.whatsapp.WhatsAppNotificationProvider;
 import com.tproject.workshop.notification.whatsapp.WhatsAppObservability;
@@ -38,7 +38,7 @@ class ServiceOrderNotificationServiceTest {
 
     private static AutomatedContactService.Draft draft(String phone) {
         return new AutomatedContactService.Draft(
-                10, 2, 5, phone, "Seu aparelho está pronto", DeviceStatusEnum.PRONTO);
+                10, 2, 5, phone, "Seu aparelho está pronto", ServiceOrderStatusEnum.PRONTO);
     }
 
     @Test
@@ -125,7 +125,7 @@ class ServiceOrderNotificationServiceTest {
                         NotificationTemplateKey.SERVICE_ORDER_READY, 10, null, "Retire hoje");
         AutomatedContactService.Draft draft =
                 new AutomatedContactService.Draft(
-                        10, 2, 5, "11987654321", "Retire hoje", DeviceStatusEnum.PRONTO);
+                        10, 2, 5, "11987654321", "Retire hoje", ServiceOrderStatusEnum.PRONTO);
         when(automatedContactService.prepare(
                         NotificationTemplateKey.SERVICE_ORDER_READY, 10, null, "Retire hoje"))
                 .thenReturn(Optional.of(draft));

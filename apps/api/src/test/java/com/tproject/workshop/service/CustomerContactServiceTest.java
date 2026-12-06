@@ -11,7 +11,7 @@ import com.tproject.workshop.dto.contact.CustomerContactInputDto;
 import com.tproject.workshop.dto.contact.CustomerContactOutputDto;
 import com.tproject.workshop.dto.technician.TechnicianResponseDto;
 import com.tproject.workshop.enums.ContactDeliveryStatus;
-import com.tproject.workshop.enums.DeviceStatusEnum;
+import com.tproject.workshop.enums.ServiceOrderStatusEnum;
 import com.tproject.workshop.events.observability.ObservabilityEventRecorder;
 import com.tproject.workshop.exception.BadRequestException;
 import com.tproject.workshop.exception.NotFoundException;
@@ -88,12 +88,13 @@ class CustomerContactServiceTest {
         when(customerContactRepository
                         .findFirstByDeviceIdAndDeliveryStatusNotOrderByLastContactDescIdDesc(
                                 DEVICE_ID, ContactDeliveryStatus.FAILED))
-                .thenAnswer(invocation -> Optional.of(contactWithId(10, DeviceStatusEnum.PRONTO)));
+                .thenAnswer(invocation ->
+                        Optional.of(contactWithId(10, ServiceOrderStatusEnum.PRONTO)));
 
         customerContactService.save(input("pronto", "2026-06-03T10:00:00"));
 
         verify(serviceOrderCommands).ensureOpenForContact(DEVICE_ID);
-        verify(serviceOrderCommands).applyContactStatus(DEVICE_ID, DeviceStatusEnum.PRONTO);
+        verify(serviceOrderCommands).applyContactStatus(DEVICE_ID, ServiceOrderStatusEnum.PRONTO);
     }
 
     @Test
@@ -102,12 +103,12 @@ class CustomerContactServiceTest {
         when(customerContactRepository
                         .findFirstByDeviceIdAndDeliveryStatusNotOrderByLastContactDescIdDesc(
                                 DEVICE_ID, ContactDeliveryStatus.FAILED))
-                .thenReturn(Optional.of(contactWithId(5, DeviceStatusEnum.ENTREGUE)));
+                .thenReturn(Optional.of(contactWithId(5, ServiceOrderStatusEnum.ENTREGUE)));
 
         customerContactService.save(input("em_andamento", "2024-01-01T10:00:00"));
 
         verify(serviceOrderCommands, never())
-                .applyContactStatus(anyInt(), any(DeviceStatusEnum.class));
+                .applyContactStatus(anyInt(), any(ServiceOrderStatusEnum.class));
     }
 
     @Test
@@ -125,29 +126,29 @@ class CustomerContactServiceTest {
     @Test
     void update_shouldNotRevertDeviceStatus_whenEditingAnOldContact() {
         stubSaveAndTechnician();
-        CustomerContact oldContact = contactWithId(3, DeviceStatusEnum.EM_ANDAMENTO);
+        CustomerContact oldContact = contactWithId(3, ServiceOrderStatusEnum.EM_ANDAMENTO);
         when(customerContactRepository.findById(3)).thenReturn(Optional.of(oldContact));
         when(customerContactRepository
                         .findFirstByDeviceIdAndDeliveryStatusNotOrderByLastContactDescIdDesc(
                                 DEVICE_ID, ContactDeliveryStatus.FAILED))
-                .thenReturn(Optional.of(contactWithId(7, DeviceStatusEnum.ENTREGUE)));
+                .thenReturn(Optional.of(contactWithId(7, ServiceOrderStatusEnum.ENTREGUE)));
 
         customerContactService.update(3, input("aguardando", "2024-01-10T09:00:00"));
 
         verify(serviceOrderCommands, never())
-                .applyContactStatus(anyInt(), any(DeviceStatusEnum.class));
+                .applyContactStatus(anyInt(), any(ServiceOrderStatusEnum.class));
     }
 
     @Test
     void update_shouldNotTouchDeviceStatus_whenContactStatusDidNotChange() {
         stubSaveAndTechnician();
-        CustomerContact latestContact = contactWithId(7, DeviceStatusEnum.EM_ANDAMENTO);
+        CustomerContact latestContact = contactWithId(7, ServiceOrderStatusEnum.EM_ANDAMENTO);
         when(customerContactRepository.findById(7)).thenReturn(Optional.of(latestContact));
 
         customerContactService.update(7, input("em_andamento", "2026-06-03T10:00:00"));
 
         verify(serviceOrderCommands, never())
-                .applyContactStatus(anyInt(), any(DeviceStatusEnum.class));
+                .applyContactStatus(anyInt(), any(ServiceOrderStatusEnum.class));
         verify(customerContactRepository, never())
                 .findFirstByDeviceIdAndDeliveryStatusNotOrderByLastContactDescIdDesc(
                         anyInt(), any());
@@ -156,7 +157,7 @@ class CustomerContactServiceTest {
     @Test
     void update_shouldUpdateDeviceStatus_whenLatestContactStatusChanges() {
         stubSaveAndTechnician();
-        CustomerContact latestContact = contactWithId(7, DeviceStatusEnum.EM_ANDAMENTO);
+        CustomerContact latestContact = contactWithId(7, ServiceOrderStatusEnum.EM_ANDAMENTO);
         when(customerContactRepository.findById(7)).thenReturn(Optional.of(latestContact));
         when(customerContactRepository
                         .findFirstByDeviceIdAndDeliveryStatusNotOrderByLastContactDescIdDesc(
@@ -165,7 +166,7 @@ class CustomerContactServiceTest {
 
         customerContactService.update(7, input("pronto", "2026-06-03T10:00:00"));
 
-        verify(serviceOrderCommands).applyContactStatus(DEVICE_ID, DeviceStatusEnum.PRONTO);
+        verify(serviceOrderCommands).applyContactStatus(DEVICE_ID, ServiceOrderStatusEnum.PRONTO);
     }
 
     @Test
@@ -180,14 +181,14 @@ class CustomerContactServiceTest {
                 .isInstanceOf(ServiceOrderConflictException.class);
         verify(customerContactRepository, never()).save(any());
         verify(serviceOrderCommands, never())
-                .applyContactStatus(anyInt(), any(DeviceStatusEnum.class));
+                .applyContactStatus(anyInt(), any(ServiceOrderStatusEnum.class));
     }
 
     @Test
     void update_shouldRejectEditingContactOfClosedOrder() {
         stubTechnician();
         when(customerContactRepository.findById(7))
-                .thenReturn(Optional.of(contactWithId(7, DeviceStatusEnum.ENTREGUE)));
+                .thenReturn(Optional.of(contactWithId(7, ServiceOrderStatusEnum.ENTREGUE)));
         doThrow(ServiceOrderConflictException.closed(DEVICE_ID))
                 .when(serviceOrderCommands)
                 .ensureOpenForContact(DEVICE_ID);
@@ -205,7 +206,7 @@ class CustomerContactServiceTest {
                         .findFirstByDeviceIdAndDeliveryStatusNotOrderByLastContactDescIdDesc(
                                 DEVICE_ID, ContactDeliveryStatus.FAILED))
                 .thenAnswer(invocation ->
-                        Optional.of(contactWithId(10, DeviceStatusEnum.EM_ANDAMENTO)));
+                        Optional.of(contactWithId(10, ServiceOrderStatusEnum.EM_ANDAMENTO)));
 
         CustomerContactInputDto dto =
                 new CustomerContactInputDto(
@@ -215,7 +216,7 @@ class CustomerContactServiceTest {
                         null,
                         "teste",
                         true,
-                        DeviceStatusEnum.EM_ANDAMENTO,
+                        ServiceOrderStatusEnum.EM_ANDAMENTO,
                         "2025-08-31T19:55:13Z",
                         null);
         var saved = customerContactService.save(dto);
@@ -239,7 +240,7 @@ class CustomerContactServiceTest {
                         null,
                         "teste",
                         true,
-                        DeviceStatusEnum.EM_ANDAMENTO,
+                        ServiceOrderStatusEnum.EM_ANDAMENTO,
                         "2025-08-31T19:55:13",
                         null);
 
@@ -258,7 +259,7 @@ class CustomerContactServiceTest {
                         null,
                         "teste",
                         true,
-                        DeviceStatusEnum.EM_ANDAMENTO,
+                        ServiceOrderStatusEnum.EM_ANDAMENTO,
                         "2025-08-31T19:55:13",
                         null);
 
@@ -335,7 +336,7 @@ class CustomerContactServiceTest {
     @Test
     void update_shouldPreserveAutomatedDeliveryMetadata_whenEditing() {
         stubSaveAndTechnician();
-        CustomerContact contact = contactWithId(7, DeviceStatusEnum.EM_ANDAMENTO);
+        CustomerContact contact = contactWithId(7, ServiceOrderStatusEnum.EM_ANDAMENTO);
         contact.setAutomated(true);
         contact.setDeliveryStatus(ContactDeliveryStatus.FAILED);
         when(customerContactRepository.findById(7)).thenReturn(Optional.of(contact));
@@ -356,7 +357,7 @@ class CustomerContactServiceTest {
                 null,
                 "teste",
                 true,
-                DeviceStatusEnum.fromString(deviceStatus),
+                ServiceOrderStatusEnum.fromString(deviceStatus),
                 contactDate,
                 null);
     }
@@ -370,7 +371,7 @@ class CustomerContactServiceTest {
                 phoneNumber,
                 "teste",
                 true,
-                DeviceStatusEnum.EM_ANDAMENTO,
+                ServiceOrderStatusEnum.EM_ANDAMENTO,
                 "2026-06-03T10:00:00",
                 phoneId);
     }
@@ -379,7 +380,7 @@ class CustomerContactServiceTest {
         return Phone.builder().idCellphone(id).number(number).build();
     }
 
-    private static CustomerContact contactWithId(int id, DeviceStatusEnum status) {
+    private static CustomerContact contactWithId(int id, ServiceOrderStatusEnum status) {
         return CustomerContactTestBuilder.aCustomerContact()
                 .withId(id)
                 .withDeviceId(DEVICE_ID)
@@ -390,7 +391,7 @@ class CustomerContactServiceTest {
     @Test
     void markSentManually_shouldTurnFailedAutomaticContactIntoManual() {
         stubSaveAndTechnician();
-        CustomerContact failed = contactWithId(9, DeviceStatusEnum.PRONTO);
+        CustomerContact failed = contactWithId(9, ServiceOrderStatusEnum.PRONTO);
         failed.setTechnicianId(2);
         failed.setAutomated(true);
         failed.setDeliveryStatus(ContactDeliveryStatus.FAILED);
@@ -409,13 +410,13 @@ class CustomerContactServiceTest {
                 .isEqualTo(LocalDateTime.now(TestClock.FIXED));
         assertThat(result.conversation()).isEqualTo("Seu aparelho está pronto");
         verify(serviceOrderCommands, never())
-                .applyContactStatus(anyInt(), any(DeviceStatusEnum.class));
+                .applyContactStatus(anyInt(), any(ServiceOrderStatusEnum.class));
     }
 
     @Test
     void markSentManually_shouldNotLookUpTechnician_whenContactHasNoOwner() {
         stubSave();
-        CustomerContact failed = contactWithId(9, DeviceStatusEnum.PRONTO);
+        CustomerContact failed = contactWithId(9, ServiceOrderStatusEnum.PRONTO);
         failed.setTechnicianId(null);
         failed.setAutomated(true);
         failed.setDeliveryStatus(ContactDeliveryStatus.FAILED);
@@ -433,7 +434,7 @@ class CustomerContactServiceTest {
 
     @Test
     void markSentManually_shouldRejectContactThatDidNotFail() {
-        CustomerContact sent = contactWithId(9, DeviceStatusEnum.PRONTO);
+        CustomerContact sent = contactWithId(9, ServiceOrderStatusEnum.PRONTO);
         sent.setDeliveryStatus(ContactDeliveryStatus.SENT);
         when(customerContactRepository.findById(9)).thenReturn(Optional.of(sent));
 

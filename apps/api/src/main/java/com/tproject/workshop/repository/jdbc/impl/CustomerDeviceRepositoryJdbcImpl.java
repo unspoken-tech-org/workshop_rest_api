@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tproject.workshop.dto.customerdevice.CustomerDeviceColorResponse;
 import com.tproject.workshop.dto.customerdevice.CustomerLookupResponse;
 import com.tproject.workshop.enums.CustomerLookupMatchEnum;
-import com.tproject.workshop.enums.DeviceStatusEnum;
+import com.tproject.workshop.enums.ServiceOrderStatusEnum;
 import com.tproject.workshop.repository.jdbc.CustomerDeviceRepositoryJdbc;
 import com.tproject.workshop.utils.UtilsSql;
 import java.sql.Array;
@@ -210,7 +210,7 @@ public class CustomerDeviceRepositoryJdbcImpl implements CustomerDeviceRepositor
                 new OrderRow(
                         rs.getInt("id"),
                         rs.getInt("customer_device_id"),
-                        DeviceStatusEnum.valueOf(rs.getString("device_status")),
+                        ServiceOrderStatusEnum.valueOf(rs.getString("device_status")),
                         toInstant(rs.getTimestamp("entry_date")),
                         toInstant(rs.getTimestamp("departure_date")),
                         toInstant(rs.getTimestamp("closed_at")),

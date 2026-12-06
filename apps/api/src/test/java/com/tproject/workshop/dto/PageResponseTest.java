@@ -3,7 +3,7 @@ package com.tproject.workshop.dto;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tproject.workshop.dto.brand.BrandSearchParam;
-import com.tproject.workshop.dto.device.DeviceQueryParam;
+import com.tproject.workshop.dto.serviceorder.ServiceOrderQuery;
 import com.tproject.workshop.validation.PageBounds;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validation;
@@ -35,13 +35,16 @@ class PageResponseTest {
     @Test
     void shouldApplyUnifiedDefaultPageAndSize() {
         BrandSearchParam param = new BrandSearchParam("  ", null, null);
-        DeviceQueryParam query = new DeviceQueryParam();
+        ServiceOrderQuery query =
+                new ServiceOrderQuery(
+                        null, null, null, null, null, null, null, null, null, null, null, null,
+                        null);
 
         assertThat(param.query()).isNull();
         assertThat(param.page()).isEqualTo(PageBounds.DEFAULT_PAGE);
         assertThat(param.size()).isEqualTo(PageBounds.DEFAULT_SIZE);
-        assertThat(query.getPage()).isEqualTo(PageBounds.DEFAULT_PAGE);
-        assertThat(query.getSize()).isEqualTo(PageBounds.DEFAULT_SIZE);
+        assertThat(query.page()).isEqualTo(PageBounds.DEFAULT_PAGE);
+        assertThat(query.size()).isEqualTo(PageBounds.DEFAULT_SIZE);
     }
 
     @Test

@@ -440,7 +440,9 @@ class CustomerContactControllerIT extends AbstractIntegrationTest {
     private void assertDeviceStatus(String expected) {
         String status =
                 jdbcTemplate.queryForObject(
-                        "SELECT device_status FROM devices WHERE id = ?", String.class, deviceId);
+                        "SELECT device_status FROM service_orders WHERE id = ?",
+                        String.class,
+                        deviceId);
         assertThat(status).isEqualTo(expected);
     }
 

@@ -29,7 +29,7 @@ LEFT JOIN (
             END
         ) AS last_visit_date
     FROM customer_devices cd
-    LEFT JOIN devices d ON d.id_customer_device = cd.id
+    LEFT JOIN service_orders d ON d.id_customer_device = cd.id
     GROUP BY cd.id_customer
 ) activity ON activity.id_customer = c.id
 WHERE

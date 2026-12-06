@@ -5,8 +5,9 @@
 --   :PHONE_FULL / :DOCUMENT          a phone equal to the digits or the exact CPF/CNPJ (either);
 --   :TEXT_QUERY                      each word fuzzy over customer name, type and brand.
 -- Model, label and serial number are not searchable. Stored phones and documents are compared
--- without punctuation. Same filters as /v1/device/filter plus technician and the operational
--- alert filter (same criteria and thresholds as serviceorder/operationalAlerts.sql).
+-- without punctuation. The structured filters mirror the physical-device filters plus technician
+-- and the operational alert filter (same criteria and thresholds as
+-- serviceorder/operationalAlerts.sql).
 SELECT o.id,
        'OS-' || o.id AS code,
        cd.id AS customer_device_id,
@@ -29,7 +30,7 @@ SELECT o.id,
        COALESCE(o.departure_date IS NOT NULL AND COALESCE(o.warranty_days, 0) > 0
                 AND CURRENT_DATE <= o.departure_date::date + o.warranty_days, false) AS in_warranty,
        COUNT(*) OVER () AS total_count
-FROM devices o
+FROM service_orders o
 JOIN customer_devices cd ON cd.id = o.id_customer_device
 JOIN customers cu ON cu.id = cd.id_customer
 JOIN brands_models_types bmt ON bmt.id = cd.id_brand_model_type
@@ -51,8 +52,8 @@ WHERE (COALESCE(array_length(:STATUS::text[], 1), 0) = 0 OR o.device_status = AN
            AND o.departure_date IS NULL
            AND COALESCE(
                    (SELECT MAX(h.history_date)
-                    FROM device_history h
-                    WHERE h.id_device = o.id
+                    FROM service_order_history h
+                    WHERE h.id_service_order = o.id
                       AND h.field_name = 'device_status'
                       AND h.new_value = 'PRONTO'),
                    o.last_update,
@@ -63,7 +64,7 @@ WHERE (COALESCE(array_length(:STATUS::text[], 1), 0) = 0 OR o.device_status = AN
            AND COALESCE(
                    (SELECT MAX(cc.last_contact)
                     FROM customer_contact cc
-                    WHERE cc.id_device = o.id
+                    WHERE cc.id_service_order = o.id
                       AND cc.delivery_status <> 'FAILED'),
                    o.entry_date)
                < CURRENT_TIMESTAMP - make_interval(days => :NO_CONTACT_DAYS::int)))

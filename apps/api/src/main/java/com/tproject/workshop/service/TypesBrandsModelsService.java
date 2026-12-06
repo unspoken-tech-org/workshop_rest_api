@@ -1,6 +1,6 @@
 package com.tproject.workshop.service;
 
-import com.tproject.workshop.dto.device.TypeBrandModelInputDtoRecord;
+import com.tproject.workshop.dto.serviceorder.TypeBrandModelInputDtoRecord;
 import com.tproject.workshop.dto.typesBrandsModels.TypeRecord;
 import com.tproject.workshop.exception.WorkshopException;
 import com.tproject.workshop.model.Brand;

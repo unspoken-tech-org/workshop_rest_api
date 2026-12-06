@@ -5,7 +5,7 @@ import com.tproject.workshop.dto.contact.CustomerContactOutputDto;
 import com.tproject.workshop.dto.technician.TechnicianResponseDto;
 import com.tproject.workshop.enums.ContactChannel;
 import com.tproject.workshop.enums.ContactDeliveryStatus;
-import com.tproject.workshop.enums.DeviceStatusEnum;
+import com.tproject.workshop.enums.ServiceOrderStatusEnum;
 import com.tproject.workshop.events.observability.ObservabilityEventCatalog;
 import com.tproject.workshop.events.observability.ObservabilityEventContract;
 import com.tproject.workshop.events.observability.ObservabilityEventRecorder;
@@ -44,7 +44,7 @@ public class CustomerContactService {
     @Transactional
     public CustomerContactOutputDto save(CustomerContactInputDto contact) {
         TechnicianResponseDto technician = technicianService.findByIdDto(contact.technicianId());
-        DeviceStatusEnum status = contact.deviceStatus();
+        ServiceOrderStatusEnum status = contact.deviceStatus();
         Optional<ContactChannel> channel = ContactChannel.fromNullable(contact.contactType());
         Phone linkedPhone = resolveLinkedPhone(contact.phoneId(), contact.deviceId());
         String phoneNumber = linkedPhone != null ? linkedPhone.getNumber() : contact.phoneNumber();
@@ -73,9 +73,9 @@ public class CustomerContactService {
                         .findById(id)
                         .orElseThrow(() -> NotFoundException.of("Contato", id));
 
-        DeviceStatusEnum previousStatus = existingContact.getDeviceStatus();
+        ServiceOrderStatusEnum previousStatus = existingContact.getDeviceStatus();
         TechnicianResponseDto technician = technicianService.findByIdDto(contact.technicianId());
-        DeviceStatusEnum status = contact.deviceStatus();
+        ServiceOrderStatusEnum status = contact.deviceStatus();
         Optional<ContactChannel> channel = ContactChannel.fromNullable(contact.contactType());
         Phone linkedPhone = resolveLinkedPhone(contact.phoneId(), contact.deviceId());
         String phoneNumber = linkedPhone != null ? linkedPhone.getNumber() : contact.phoneNumber();
@@ -158,7 +158,7 @@ public class CustomerContactService {
             ObservabilityEventContract contract,
             ContactChannel channel,
             CustomerContact contact,
-            DeviceStatusEnum status) {
+            ServiceOrderStatusEnum status) {
         String contactType = channel != null ? channel.observabilityValue() : "other";
         eventRecorder.record(
                 contract,
@@ -183,7 +183,7 @@ public class CustomerContactService {
             CustomerContactInputDto dto,
             String phoneNumber,
             ContactChannel channel,
-            DeviceStatusEnum status) {
+            ServiceOrderStatusEnum status) {
         contact.setDeviceId(dto.deviceId());
         contact.setTechnicianId(dto.technicianId());
         contact.setHasMadeContact(dto.contactStatus());

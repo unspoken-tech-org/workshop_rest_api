@@ -6,7 +6,7 @@ import com.tproject.workshop.dto.customerdevice.CustomerDeviceOrderSummaryRespon
 import com.tproject.workshop.dto.customerdevice.CustomerDeviceSummaryResponse;
 import com.tproject.workshop.dto.customerdevice.CustomerLookupResponse;
 import com.tproject.workshop.dto.customerdevice.DuplicateCandidateGroupResponse;
-import com.tproject.workshop.enums.DeviceStatusEnum;
+import com.tproject.workshop.enums.ServiceOrderStatusEnum;
 import com.tproject.workshop.exception.NotFoundException;
 import com.tproject.workshop.repository.CustomerRepository;
 import com.tproject.workshop.repository.jdbc.CustomerDeviceRepositoryJdbc;
@@ -294,7 +294,8 @@ public class CustomerDeviceQueries {
         CustomerDeviceOrderSummaryResponse lastOrder =
                 mappedOrders.isEmpty() ? null : mappedOrders.get(0);
         WarrantyInfo warranty = computeDeviceWarranty(orders, now);
-        boolean disposed = orders.stream().anyMatch(o -> o.status() == DeviceStatusEnum.DESCARTADO);
+        boolean disposed =
+                orders.stream().anyMatch(o -> o.status() == ServiceOrderStatusEnum.DESCARTADO);
         Integer openOrderId =
                 orders.stream()
                         .filter(o -> !o.status().isClosed())
@@ -334,7 +335,8 @@ public class CustomerDeviceQueries {
         List<CustomerDeviceOrderSummaryResponse> mappedOrders =
                 orders.stream().map(o -> toOrderSummary(o, now)).toList();
         WarrantyInfo warranty = computeDeviceWarranty(orders, now);
-        boolean disposed = orders.stream().anyMatch(o -> o.status() == DeviceStatusEnum.DESCARTADO);
+        boolean disposed =
+                orders.stream().anyMatch(o -> o.status() == ServiceOrderStatusEnum.DESCARTADO);
         Integer openOrderId =
                 orders.stream()
                         .filter(o -> !o.status().isClosed())
@@ -392,7 +394,7 @@ public class CustomerDeviceQueries {
 
     private WarrantyInfo computeDeviceWarranty(List<OrderRow> orders, Instant now) {
         return orders.stream()
-                .filter(o -> o.status() == DeviceStatusEnum.ENTREGUE)
+                .filter(o -> o.status() == ServiceOrderStatusEnum.ENTREGUE)
                 .findFirst()
                 .map(o ->
                         CustomerDeviceRules.computeWarranty(

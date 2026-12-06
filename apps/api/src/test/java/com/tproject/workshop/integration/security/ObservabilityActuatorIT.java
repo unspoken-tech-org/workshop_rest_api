@@ -5,15 +5,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 
 import com.tproject.workshop.integration.support.AbstractIntegrationTest;
+import com.tproject.workshop.support.fixtures.IntegrationFixtures;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.userdetails.UserDetailsService;
-import org.springframework.test.context.jdbc.Sql;
 
 /** Contract tests for the exposed Actuator surface and its authorization. */
-@Sql({"/test-scripts/AuthSetup.sql", "/test-scripts/resetTablesSequence.sql"})
 class ObservabilityActuatorIT extends AbstractIntegrationTest {
 
     private static final String SCRAPE_USER = "metrics-scraper";
@@ -21,6 +21,13 @@ class ObservabilityActuatorIT extends AbstractIntegrationTest {
     private static final String SCRAPE_PASSWORD = "test-only-metrics-scrape-password";
 
     @Autowired private ApplicationContext applicationContext;
+
+    @BeforeEach
+    void seedApiKeys() {
+        IntegrationFixtures fixtures = new IntegrationFixtures(jdbcTemplate, applicationContext);
+        fixtures.adminApiKey();
+        fixtures.serviceApiKey();
+    }
 
     // The default user would log its generated password at startup.
     @Test

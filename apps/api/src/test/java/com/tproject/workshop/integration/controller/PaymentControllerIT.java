@@ -60,10 +60,10 @@ class PaymentControllerIT extends AbstractIntegrationTest {
 
         Map<String, Object> row =
                 jdbcTemplate.queryForMap(
-                        "SELECT id_device, payment_type, payment_value, received_by"
+                        "SELECT id_service_order, payment_type, payment_value, received_by"
                                 + " FROM payments WHERE id = ?",
                         body.getInt("id"));
-        assertThat(row.get("id_device")).isEqualTo(deviceId);
+        assertThat(row.get("id_service_order")).isEqualTo(deviceId);
         assertThat((String) row.get("payment_type")).isEqualToIgnoringCase("credito");
         assertThat(row.get("received_by")).isEqualTo("João da Silva");
     }

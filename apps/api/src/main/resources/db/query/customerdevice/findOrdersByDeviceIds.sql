@@ -15,7 +15,7 @@ SELECT
     d.id_origin_order AS origin_order_id,
     d.warranty_days,
     tec.technician_name
-FROM devices d
+FROM service_orders d
 LEFT JOIN technicians tec ON tec.id = d.id_technician
 WHERE d.id_customer_device IN (:DEVICE_IDS)
 ORDER BY d.entry_date DESC, d.id DESC
