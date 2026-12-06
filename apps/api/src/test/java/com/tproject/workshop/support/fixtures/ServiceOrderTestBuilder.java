@@ -8,7 +8,7 @@ import java.sql.Timestamp;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /** Test data builder for {@link ServiceOrder}. */
-public final class DeviceTestBuilder {
+public final class ServiceOrderTestBuilder {
 
     private Integer id = 1;
     private ServiceOrderStatusEnum status = ServiceOrderStatusEnum.EM_ANDAMENTO;
@@ -21,58 +21,58 @@ public final class DeviceTestBuilder {
     private Timestamp departureDate;
     private Timestamp closedAt;
 
-    private DeviceTestBuilder() {}
+    private ServiceOrderTestBuilder() {}
 
-    public static DeviceTestBuilder aDevice() {
-        return new DeviceTestBuilder();
+    public static ServiceOrderTestBuilder aDevice() {
+        return new ServiceOrderTestBuilder();
     }
 
-    public DeviceTestBuilder withId(Integer id) {
+    public ServiceOrderTestBuilder withId(Integer id) {
         this.id = id;
         return this;
     }
 
-    public DeviceTestBuilder withStatus(ServiceOrderStatusEnum status) {
+    public ServiceOrderTestBuilder withStatus(ServiceOrderStatusEnum status) {
         this.status = status;
         return this;
     }
 
-    public DeviceTestBuilder withEntryDate(Timestamp entryDate) {
+    public ServiceOrderTestBuilder withEntryDate(Timestamp entryDate) {
         this.entryDate = entryDate;
         return this;
     }
 
-    public DeviceTestBuilder withBudgetFee(BigDecimal budgetFee) {
+    public ServiceOrderTestBuilder withBudgetFee(BigDecimal budgetFee) {
         this.budgetFee = budgetFee;
         return this;
     }
 
-    public DeviceTestBuilder withServiceValue(BigDecimal serviceValue) {
+    public ServiceOrderTestBuilder withServiceValue(BigDecimal serviceValue) {
         this.serviceValue = serviceValue;
         return this;
     }
 
-    public DeviceTestBuilder withBudgetFeeCollected(boolean budgetFeeCollected) {
+    public ServiceOrderTestBuilder withBudgetFeeCollected(boolean budgetFeeCollected) {
         this.budgetFeeCollected = budgetFeeCollected;
         return this;
     }
 
-    public DeviceTestBuilder withUrgency(boolean urgency) {
+    public ServiceOrderTestBuilder withUrgency(boolean urgency) {
         this.urgency = urgency;
         return this;
     }
 
-    public DeviceTestBuilder withRevision(boolean revision) {
+    public ServiceOrderTestBuilder withRevision(boolean revision) {
         this.revision = revision;
         return this;
     }
 
-    public DeviceTestBuilder withDepartureDate(Timestamp departureDate) {
+    public ServiceOrderTestBuilder withDepartureDate(Timestamp departureDate) {
         this.departureDate = departureDate;
         return this;
     }
 
-    public DeviceTestBuilder withClosedAt(Timestamp closedAt) {
+    public ServiceOrderTestBuilder withClosedAt(Timestamp closedAt) {
         this.closedAt = closedAt;
         return this;
     }

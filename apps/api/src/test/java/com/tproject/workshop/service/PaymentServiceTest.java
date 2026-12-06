@@ -24,7 +24,7 @@ import com.tproject.workshop.model.Payment;
 import com.tproject.workshop.model.ServiceOrder;
 import com.tproject.workshop.repository.PaymentRepository;
 import com.tproject.workshop.repository.ServiceOrderRepository;
-import com.tproject.workshop.support.fixtures.DeviceTestBuilder;
+import com.tproject.workshop.support.fixtures.ServiceOrderTestBuilder;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import java.math.BigDecimal;
@@ -65,7 +65,7 @@ class PaymentServiceTest {
         validator = Validation.buildDefaultValidatorFactory().getValidator();
 
         device =
-                DeviceTestBuilder.aDevice()
+                ServiceOrderTestBuilder.aDevice()
                         .withId(DEVICE_ID)
                         .withStatus(ServiceOrderStatusEnum.EM_ANDAMENTO)
                         .withEntryDate(Timestamp.valueOf(TODAY.minusDays(2).atTime(14, 30)))

@@ -26,18 +26,22 @@ public class ServiceOrderViewedEventListener {
     @Async
     public void onServiceOrderViewed(ServiceOrderViewedEvent event) {
         try {
-            log.debug("Device {} viewed, updating lastViewedAt", event.getServiceOrderId());
+            log.debug("Service order {} viewed, updating lastViewedAt", event.getServiceOrderId());
             int updated =
                     serviceOrderRepository.updateLastViewedAt(
                             event.getServiceOrderId(), Timestamp.from(clock.instant()));
             if (updated == 0) {
                 log.warn(
-                        "Device {} not found, lastViewedAt not updated", event.getServiceOrderId());
+                        "Service order {} not found, lastViewedAt not updated",
+                        event.getServiceOrderId());
             }
         } catch (Exception ex) {
             // Async listener: log at warn so unhandled non-request ERROR logs do not trigger deploy
             // rollback.
-            log.warn("Failed to update lastViewedAt for device {}", event.getServiceOrderId(), ex);
+            log.warn(
+                    "Failed to update lastViewedAt for service order {}",
+                    event.getServiceOrderId(),
+                    ex);
         }
     }
 }

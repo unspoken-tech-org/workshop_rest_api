@@ -184,24 +184,16 @@ apps/api/src/main/resources/db/query/
 **Implementation:**
 
 ```java
-// Publishing event without blocking response
-@Transactional(readOnly = true)
-public DeviceOutputDto findDeviceById(int deviceId) {
-    DeviceOutputDto device = deviceRepository.findByDeviceId(deviceId);
-    eventPublisher.publishEvent(new ServiceOrderViewedEvent(this, deviceId));
-    return device;  // Returns immediately
-}
+// Publishing event without blocking the response
+eventPublisher.publishEvent(new ServiceOrderViewedEvent(this, serviceOrderId));
 
-// Async listener handles secondary operation
-@EventListener
-@Transactional
+// Listener runs after the commit, on its own thread and transaction
+@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+@Transactional(propagation = Propagation.REQUIRES_NEW)
 @Async
 public void onServiceOrderViewed(ServiceOrderViewedEvent event) {
-    Device device = deviceRepository.findById(event.getServiceOrderId())
-            .orElseThrow(() -> new NotFoundException("Aparelho não encontrado"));
-
-    device.setLastViewedAt(Timestamp.from(Instant.now()));
-    deviceRepository.save(device);
+    serviceOrderRepository.updateLastViewedAt(
+            event.getServiceOrderId(), Timestamp.from(clock.instant()));
 }
 ```
 

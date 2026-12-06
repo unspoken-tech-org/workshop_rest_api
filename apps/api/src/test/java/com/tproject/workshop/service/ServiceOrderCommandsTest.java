@@ -25,7 +25,7 @@ import com.tproject.workshop.repository.CustomerDeviceRepository;
 import com.tproject.workshop.repository.CustomerRepository;
 import com.tproject.workshop.repository.PaymentRepository;
 import com.tproject.workshop.repository.ServiceOrderRepository;
-import com.tproject.workshop.support.fixtures.DeviceTestBuilder;
+import com.tproject.workshop.support.fixtures.ServiceOrderTestBuilder;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -63,10 +63,10 @@ class ServiceOrderCommandsTest {
 
     @BeforeEach
     void setUp() {
-        device = anOrder(DeviceTestBuilder.aDevice());
+        device = anOrder(ServiceOrderTestBuilder.aDevice());
     }
 
-    private static ServiceOrder anOrder(DeviceTestBuilder builder) {
+    private static ServiceOrder anOrder(ServiceOrderTestBuilder builder) {
         return builder.withId(DEVICE_ID)
                 .withStatus(ServiceOrderStatusEnum.EM_ANDAMENTO)
                 .withBudgetFee(new BigDecimal("50.00"))
@@ -123,7 +123,7 @@ class ServiceOrderCommandsTest {
 
     @Test
     void markUrgent_shouldRecordOnlyWhenUrgencyChanges() {
-        device = anOrder(DeviceTestBuilder.aDevice().withUrgency(true));
+        device = anOrder(ServiceOrderTestBuilder.aDevice().withUrgency(true));
         stubFindById();
 
         commands.markUrgent(DEVICE_ID, true);
@@ -139,7 +139,7 @@ class ServiceOrderCommandsTest {
 
     @Test
     void changeStatus_shouldResetUrgencyAndKeepRevision_withUppercaseHistory() {
-        device = anOrder(DeviceTestBuilder.aDevice().withUrgency(true).withRevision(true));
+        device = anOrder(ServiceOrderTestBuilder.aDevice().withUrgency(true).withRevision(true));
         stubFindById();
 
         commands.changeStatus(DEVICE_ID, ServiceOrderStatusEnum.PRONTO, "status");
@@ -289,7 +289,7 @@ class ServiceOrderCommandsTest {
     }
 
     private static ServiceOrder closedOrder(ServiceOrderStatusEnum status, Timestamp departure) {
-        return DeviceTestBuilder.aDevice()
+        return ServiceOrderTestBuilder.aDevice()
                 .withId(DEVICE_ID)
                 .withStatus(status)
                 .withBudgetFee(new BigDecimal("50.00"))
