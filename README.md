@@ -1,540 +1,153 @@
-# Workshop ERP - On-Premise Device Repair Management
+# Eletroluk Workshop Management System — Backend API
 
-![Java](https://img.shields.io/badge/Java-21_LTS-ED8B00?style=flat&logo=openjdk&logoColor=white)
-![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.1.8-6DB33F?style=flat&logo=springboot&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?style=flat&logo=postgresql&logoColor=white)
-![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?style=flat&logo=docker&logoColor=white)
-![CI/CD](https://img.shields.io/badge/CI%2FCD-GitHub_Actions-2088FF?style=flat&logo=githubactions&logoColor=white)
+[![CI](https://github.com/unspoken-tech-org/workshop_rest_api/actions/workflows/ci.yml/badge.svg)](https://github.com/unspoken-tech-org/workshop_rest_api/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/unspoken-tech-org/workshop_rest_api)](https://github.com/unspoken-tech-org/workshop_rest_api/releases)
+![Java 25](https://img.shields.io/badge/Java-25_LTS-ED8B00?style=flat&logo=openjdk&logoColor=white)
+![Spring Boot 3.5](https://img.shields.io/badge/Spring_Boot-3.5-6DB33F?style=flat&logo=springboot&logoColor=white)
+![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16-4169E1?style=flat&logo=postgresql&logoColor=white)
 ![Flyway](https://img.shields.io/badge/Flyway-Migrations-CC0200?style=flat&logo=flyway&logoColor=white)
-![Grafana](https://img.shields.io/badge/Grafana-Observability-F46800?style=flat&logo=grafana&logoColor=white)
+![OpenTelemetry](https://img.shields.io/badge/Observability-OTLP_Stack-F46800?style=flat&logo=opentelemetry&logoColor=white)
 
-> **Enterprise-grade ERP solution engineered for near zero-latency local network environments.**  
-> Built for device repair workshops requiring high availability without cloud dependency.
+Production REST API powering **Eletroluk**, a live appliance repair workshop management system in daily production use by a 6-person repair team — engineered for near-zero-latency local networks with cloud-native reliability, security, and observability.
 
----
-
-## Performance Benchmarks
-
-**Methodology:** Same endpoint, same data returned, different persistence implementation.  
-**Test:** 1000 requests, 50 concurrent connections  
-**Environment:** Windows 11, Intel i5, 16GB RAM, PostgreSQL 16 in Docker
-
-| Implementation        | p50  | p95   | p99   | Throughput      |
-|-----------------------|------|-------|-------|-----------------|
-| **JDBC** (native SQL) | 34ms | 65ms  | 80ms  | **1,362 req/s** |
-| **JPA** (Hibernate)   | 77ms | 110ms | 127ms | 624 req/s       |
-
-### Key Findings
-
-| Metric                 | JDBC Advantage |
-|------------------------|----------------|
-| **Latency (p50)**      | 2.3x faster    |
-| **Throughput**         | 2.2x higher    |
-| **Tail Latency (p99)** | 37% lower      |
-
-> **Why the difference?** The JDBC implementation uses a single SQL query with `LATERAL JOIN` and `json_agg()`
-> to fetch customer + phones + devices in one database round-trip. JPA/Hibernate executes multiple queries
-> (N+1 pattern) and adds ORM overhead for entity hydration and dirty checking.
-
-<details>
-<summary>View raw benchmark data</summary>
-
-```
-JDBC (GET /v1/customer/{id})
-  Requests/sec: 1362.27
-  Latency: 10%=19ms, 50%=34ms, 90%=54ms, 99%=80ms
-
-JPA (GET /v1/customer/{id}/jpa)  
-  Requests/sec: 623.88
-  Latency: 10%=59ms, 50%=77ms, 90%=101ms, 99%=127ms
-```
-
-</details>
+> **Part of the Eletroluk Full-Stack System:** this backend pairs with the Flutter desktop/web client in [`flutter-workshop-front`](https://github.com/unspoken-tech-org/flutter-workshop-front) via an OpenAPI-governed contract (Spectral) and RFC 9457 `ProblemDetail` error semantics, verified end-to-end by the Maestro suite in [`e2e-maestro`](https://github.com/unspoken-tech-org/e2e-maestro).
 
 ---
 
-## The Problem & Solution
+## System Architecture
 
-### The Challenge
+```mermaid
+flowchart LR
+    Client["Flutter Desktop / Web Client<br/>(flutter-workshop-front)"]
+    WAN["Cloudflare Tunnel<br/>(WAN Zero Trust)"]
+    LAN["Split-Brain DNS + Caddy<br/>(LAN Offline Resilience)"]
+    API["Spring Boot 3.5 API<br/>(Java 25 · JPA + JDBC)"]
+    DB[("PostgreSQL 16<br/>Flyway + pgBackRest")]
+    OBS["OTLP Observability<br/>Collector · Alloy · Loki 3<br/>Prometheus 3 · Tempo · Grafana"]
 
-Device repair workshops operate in environments where **internet connectivity is unreliable** or **latency-sensitive
-operations cannot tolerate cloud round-trips**. Traditional SaaS solutions fail when:
-
-- Network outages halt business operations
-- Cloud latency impacts user experience during peak hours
-- Data sovereignty requires on-premise storage
-- Operational costs of cloud infrastructure don't scale for small businesses
-
-### The Solution
-
-This project applies **cloud-native engineering practices** to an **on-premise deployment model**:
-
-| Cloud-Native Practice        | On-Premise Benefit                              |
-|------------------------------|-------------------------------------------------|
-| Docker containerization      | Reproducible deployments, isolated environments |
-| CI/CD pipelines              | Automated, reliable updates to local server     |
-| Database migrations (Flyway) | Version-controlled schema evolution             |
-| Health checks & monitoring   | Self-healing infrastructure                     |
-| WAL archiving (pgBackRest)   | Enterprise-grade backup without cloud storage   |
-
-**Result:** A system that runs entirely on local hardware with the reliability and maintainability of modern cloud
-applications.
+    Client -->|WAN| WAN --> API
+    Client -->|LAN| LAN --> API
+    API -->|Writes JPA / Reads JDBC| DB
+    API -->|Logs · Metrics · Traces| OBS
+```
 
 ---
 
-## Architecture Design Records
+## Production Engineering Highlights
 
-### Key Engineering Decisions
-
-#### ADR-001: Why Monolith?
-
-**Decision:** Single deployable unit (Spring Boot JAR) instead of microservices.
-
-**Context:** On-premise deployment to a single server with limited operational overhead.
-
-**Rationale:**
-
-- **Near zero network latency** between modules — all communication is in-process method calls
-- **Simplified deployment** — Two Docker Compose stacks (app + gateway) manage the infrastructure
-- **Reduced operational complexity** — no service discovery, no distributed tracing, no inter-service authentication
-- **Transactional consistency** — ACID transactions across the entire domain without saga patterns
-
-**Trade-offs accepted:** Horizontal scaling requires vertical scaling of the host machine. This is acceptable for the
-target deployment environment (single workshop location).
+- **Hybrid Persistence (Implicit CQRS — 2.3x lower p50 latency):** Spring Data JPA handles transactional writes and entity invariants, while Spring JDBC executes externalized native PostgreSQL queries ([`db/query/`](apps/api/src/main/resources/db/query/)) using `LATERAL JOIN`, `json_agg()`, `pg_trgm` fuzzy search, and `unaccent()` to eliminate Hibernate N+1 overhead.
+- **Zero-Downtime Schema Evolution (Expand-and-Contract):** 25+ forward-only Flyway migrations, including a live expand-and-contract split of `devices` into `customer_devices` and `service_orders` ([`V20` expand](apps/api/src/main/resources/db/migration/postgresql/V20__20261127_customer_devices_expand.sql) → [`V26` contract](apps/api/src/main/resources/db/migration/postgresql/V26__20261206_contract_devices_to_service_orders.sql)) without breaking older clients.
+- **Security & Idempotency by Design:** Device-bound API keys, short-lived RS256 JWTs, hashed API keys & revocable opaque refresh tokens ([`V14`](apps/api/src/main/resources/db/migration/postgresql/V14__20261120_hash_api_keys_and_refresh_tokens.sql), token-version revocation in `V17`), RBAC (`ADMIN` / `SERVICE`), and database-backed idempotency keys ([`V19`](apps/api/src/main/resources/db/migration/postgresql/V19__20261126_idempotency_keys.sql)).
+- **DevSecOps CI, Full-Stack E2E & Automated Disaster Recovery:** Every PR runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml) with StepSecurity Harden Runner, Trivy gates (bootJar, filesystem SARIF, and built Docker image), [Spectral OpenAPI contract linting](.spectral.yaml), ShellCheck, JaCoCo, and **Testcontainers** integration tests. End-to-end journeys (70+ flows, fault injection, and WhatsApp mocks) are verified against the real API and ephemeral `tmpfs` PostgreSQL in [`e2e-maestro`](https://github.com/unspoken-tech-org/e2e-maestro). Backups (pgBackRest WAL archiving) are continuously verified via [`restore-test.yml`](.github/workflows/restore-test.yml).
+- **Zero-Downtime Self-Hosted Delivery:** Production deploys ([`deploy-api-prod.yml`](.github/workflows/deploy-api-prod.yml)) tag the active image as `:backup`, inject secrets into isolated QA/Prod environments (separate databases & RSA keypairs), verify `/actuator/health`, and automatically roll back on failure.
+- **Full OTLP Observability:** Local and production stacks ship logs, metrics, and traces through OpenTelemetry Collector, Alloy, Loki 3, Prometheus 3, Tempo, and Grafana with `X-Request-Id` correlation and sensitive-field masking (CPF, tokens, passwords).
+- **AI-Ready Engineering Governance:** Repository guardrails, architectural conventions, and verification standards are codified in [`AGENTS.md`](AGENTS.md) and [`CONVENTIONS.md`](CONVENTIONS.md) so both humans and coding agents adhere to the same CI-enforced bar.
 
 ---
 
-#### ADR-002: Hybrid Persistence Strategy (The "Secret Sauce")
+## Performance Benchmark: JPA vs. Native JDBC
 
-**Decision:** Implement implicit CQRS using JPA for writes and Spring JDBC for reads.
+Same endpoint, same payload (`GET /v1/customer/{id}`), 1,000 requests at 50 concurrent connections on PostgreSQL 16:
 
-**Context:** Complex reporting queries with multiple JOINs and aggregations were causing Hibernate N+1 problems and
-excessive memory usage.
+| Implementation | p50 | p95 | p99 | Throughput |
+| :--- | :---: | :---: | :---: | :---: |
+| **Spring JDBC (Native SQL + `LATERAL JOIN`)** | **34 ms** | **65 ms** | **80 ms** | **1,362 req/s** |
+| **Spring Data JPA (Hibernate)** | 77 ms | 110 ms | 127 ms | 624 req/s |
 
-**Implementation:**
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│                     REPOSITORY LAYER                        │
-│                                                             │
-│   ┌─────────────────────┐    ┌─────────────────────────┐    │
-│   │   JPA (Commands)    │    │    JDBC (Queries)       │    │
-│   │                     │    │                         │    │
-│   │ • Entity management │    │ • Native SQL            │    │
-│   │ • Relationships     │    │ • Transactions          │    │
-│   │ • Cascade operations│    │ • Direct DTO mapping    │    │
-│   └─────────────────────┘    └─────────────────────────┘    │
-└─────────────────────────────────────────────────────────────┘
-```
-
-**Code Pattern:**
-
-```java
-// Single interface combining both strategies
-@Repository
-public interface CustomerRepository
-        extends JpaRepository<Customer, Integer>, CustomerRepositoryJdbc {
-
-    // JPA: Used for writes and simple lookups
-    Optional<Customer> findFirstByCpf(String cpf);
-}
-
-// JDBC interface for optimized reads
-public interface CustomerRepositoryJdbc {
-    Optional<CustomerOutputDto> findCustomerById(int id);
-
-    Page<CustomerListOutputDto> findCustomersByFilter(CustomerFilterDto filters);
-}
-```
-
-**SQL Externalization:**
-
-Complex queries are stored in external `.sql` files for maintainability:
-
-```
-apps/api/src/main/resources/db/query/
-├── customer/
-│   ├── getCustomer.sql          # Single customer with phones (LATERAL JOIN)
-│   └── listCustomers.sql        # Paginated list with filters
-└── serviceorder/
-    └── statistics.sql           # Aggregated metrics
-```
-
-**Advanced PostgreSQL Features Used:**
-
-- `LATERAL JOIN` for correlated subqueries without N+1
-- `json_agg()` / `jsonb_build_object()` for nested object construction in SQL
-- `unaccent()` for accent-insensitive search
-- Array parameters (`ANY(:STATUS::text[])`) for multi-value filters
-
-**Result:**
-
-- Read operations return DTOs directly — no entity-to-DTO conversion layer
-- Complex reports execute in single database round-trip
-- Write operations maintain full Hibernate benefits (dirty checking, cascades, audit)
+**Why it matters:** A single database round-trip with `LATERAL JOIN` + `json_agg()` delivers **2.3x lower median latency**, **37% lower tail latency (p99)**, and **2.2x higher throughput**, while keeping JPA for clean write-side domain integrity.
 
 ---
 
-#### ADR-003: Event-Driven Internals
+## Key Architectural Decisions (ADRs)
 
-**Decision:** Use Spring Application Events for cross-cutting concerns.
-
-**Context:** Operations like "update last viewed timestamp" should not block the main response.
-
-**Implementation:**
-
-```java
-// Publishing event without blocking the response
-eventPublisher.publishEvent(new ServiceOrderViewedEvent(this, serviceOrderId));
-
-// Listener runs after the commit, on its own thread and transaction
-@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
-@Transactional(propagation = Propagation.REQUIRES_NEW)
-@Async
-public void onServiceOrderViewed(ServiceOrderViewedEvent event) {
-    serviceOrderRepository.updateLastViewedAt(
-            event.getServiceOrderId(), Timestamp.from(clock.instant()));
-}
-```
-
-**Benefits:**
-
-- Main thread returns response immediately
-- Secondary operations execute in background
-- Domain events provide audit trail
-- Easy to add new listeners without modifying publishers
-
----
-
-## Security & High Availability
-
-The system implements a **Zero Trust** hybrid security model designed to function seamlessly both over the internet (
-WAN) and within the local network (LAN) without internet access.
-
-### Hybrid Access Strategy
-
-| Context            | Technology        | Mechanism           | Benefit                                      |
-|--------------------|-------------------|---------------------|----------------------------------------------|
-| **WAN (Internet)** | Cloudflare Tunnel | Zero Trust Edge     | DDoS protection, WAF, no open firewall ports |
-| **LAN (Offline)**  | Split-Brain DNS   | Caddy (Gateway)     | High availability even during ISP outages    |
-
-**Key Feature: Split-Brain DNS**
-
-- **Public DNS:** Resolves `api.eletroluk.com` to Cloudflare edge.
-- **Local Router DNS:** Resolves `api.eletroluk.com` to the local server IP (e.g., 192.168.x.x).
-- **Caddy Proxy (Gateway):** Handles automatic SSL certificates (via DNS-01 challenge) so the same domain works everywhere with
-  valid encryption, removing the need for SSL pinning on clients.
-
-### Authentication & Authorization
-
-1. **Hybrid Auth Flow:**
-    - **API Keys:** Long-lived keys used for device onboarding (Mobile/CLI).
-    - **JWT (RS256):** Short-lived (15 min) access tokens for session management.
-    - **Refresh Tokens:** Opaque, revocable tokens (7 days) linked to the API Key.
-2. **RBAC (Role-Based Access Control):**
-    - `ADMIN`: Full system management, including key generation.
-    - `SERVICE`: Standard business operations.
-3. **Key Management:** Cryptographic keys are injected via CI/CD secrets (Production) or mounted locally (Dev), never
-   hardcoded.
-
----
-
-## Environment Strategy
-
-We strictly segregate **QA** and **Production** environments to allow infrastructure experimentation without risking
-production data stability.
-
-| Layer        | Production (`api.eletroluk.com`) | QA (`api-qa.eletroluk.com`)        |
-|--------------|----------------------------------|------------------------------------|
-| **Network**  | Dedicated Cloudflare Tunnel      | Separate Tunnel + Split DNS        |
-| **Database** | `workshop_db`                    | `workshop_db_qa` (Isolated Volume) |
-| **Keys**     | Production RSA Keys              | QA RSA Keys (Separate signature)   |
-| **Safety**   | **Prod Tokens Invalid in QA**    | **QA Tokens Invalid in Prod**      |
-
-> **Fail-Safe Design:** The application profile (`-Dspring.profiles.active=qa`) enforces strict connection isolation. A
-> QA build is physically incapable of connecting to the Production database or accepting Production tokens.
+| Decision | Choice | Rationale & Trade-off |
+| :--- | :--- | :--- |
+| **Deployment Topology** | Modular Monolith | Zero inter-service network hops, ACID transactions without sagas, and simple on-premise operations. Trade-off: scales vertically rather than horizontally, matching single-site workshop hardware. |
+| **Persistence** | Hybrid JPA (writes) + JDBC (reads) | Eliminates ORM read bottlenecks on nested aggregations while preserving Hibernate dirty-checking and cascades for mutations. |
+| **Async Side Effects** | `@TransactionalEventListener(AFTER_COMMIT)` + `@Async` | Decouples non-critical updates (e.g., `ServiceOrderViewedEvent`) from request latency without requiring an external broker. |
+| **Network Resilience** | Cloudflare Tunnel (WAN) + Split-Brain DNS & Caddy (LAN) | Same HTTPS domain works seamlessly online (Zero Trust, zero open ports) and during ISP outages via local DNS + DNS-01 TLS. |
+| **Environment Isolation** | Strict QA vs. Prod keypairs & DB volumes | QA and Prod sign JWTs with distinct RSA keys; tokens are cryptographically invalid across environments. |
 
 ---
 
 ## Tech Stack
 
-| Layer             | Technology      | Version     | Purpose                                         |
-|-------------------|-----------------|-------------|-------------------------------------------------|
-| **Runtime**       | Java            | 25 LTS      | Modern language features, virtual threads ready |
-| **Framework**     | Spring Boot     | 3.1.8       | Production-ready application framework          |
-| **Persistence**   | Spring Data JPA | -           | ORM for write operations                        |
-| **Persistence**   | Spring JDBC     | -           | Native SQL for read operations                  |
-| **Database**      | PostgreSQL      | 16          | Advanced SQL features (LATERAL, JSON)           |
-| **Migrations**    | Flyway          | 11.11.0     | Version-controlled schema management            |
-| **Backup**        | pgBackRest      | -           | WAL archiving, point-in-time recovery           |
-| **Build**         | Gradle          | 9.8.2       | Dependency management, build automation         |
-| **Container**     | Docker          | Multi-stage | Optimized production images                     |
-| **CI/CD**         | GitHub Actions  | -           | Automated deployment pipeline                   |
-| **Observability** | Grafana + Loki  | 10.2 / 2.9  | Log aggregation and dashboards                  |
+| Layer | Technology |
+| :--- | :--- |
+| **Runtime & Framework** | Java 25 LTS, Spring Boot 3.5, Gradle 9.9 |
+| **Persistence & Schema** | PostgreSQL 16, Spring Data JPA, Spring JDBC, SimpleFlatMapper, Flyway 11.20 |
+| **API & Contracts** | Springdoc OpenAPI 2.10, Spectral linting (`.spectral.yaml`), RFC 9457 `ProblemDetail` |
+| **Security** | Spring Security, RS256 JWT, hashed API keys & refresh tokens, RBAC |
+| **Testing & Quality** | JUnit 5, Testcontainers 2.0 (PostgreSQL), Maestro E2E ([`e2e-maestro`](https://github.com/unspoken-tech-org/e2e-maestro)), JaCoCo, Spotless, Trivy, ShellCheck |
+| **Infra & Observability** | Docker multi-stage builds, Caddy, Cloudflare Tunnel, pgBackRest, OTLP (Loki 3, Prometheus 3, Tempo, Grafana) |
 
 ---
 
-## Observability
-
-The application includes a complete observability stack for log aggregation and visualization.
-
-### Architecture
-
-```
-Application → Promtail → Loki → Grafana
-   (JSON logs)   (collector)  (storage)  (dashboards)
-```
-
-### Features
-
-| Feature                    | Description                                              |
-|----------------------------|----------------------------------------------------------|
-| **Structured Logs**        | JSON format with correlation ID, HTTP metadata, duration |
-| **Request Tracing**        | `X-Request-Id` header propagated through all logs        |
-| **Sensitive Data Masking** | Automatic masking of passwords, tokens, CPF, etc.        |
-| **Error Correlation**      | Full request body logged on 4xx/5xx errors               |
-| **7-Day Retention**        | Configurable log retention in Loki                       |
-
-### Quick Start (Local with Observability)
-
-```bash
-# Start the local OTLP stack with the API on a synthetic database
-docker compose --project-directory . -p workshop-observability-local -f platform/observability/local/compose.yml --profile api up -d --build --wait
-
-# Access Grafana
-open http://localhost:3000  # admin/admin
-```
-
-The local stack (Collector, Alloy, Loki 3, Prometheus 3, Tempo, Grafana) lives in `platform/observability/local/`; see its
-README for the seed and teardown commands. The legacy `environments/local/compose.yml` (Loki 2.9 + Grafana 10) was retired.
-
-### Service Endpoints (with Observability)
-
-| Service | URL                     | Purpose                        |
-|---------|-------------------------|--------------------------------|
-| Grafana | `http://localhost:3000` | Dashboards and log exploration |
-| Loki    | `http://localhost:3100` | Log aggregation API            |
-
-### Useful LogQL Queries
-
-```logql
-# All API logs
-{container_name="workshop-api"}
-
-# Only errors
-{container_name="workshop-api"} | json | level="ERROR"
-
-# Slow requests (>1s)
-{container_name="workshop-api"} | json | durationMs > 1000
-
-# Trace specific request
-{container_name="workshop-api"} | json | requestId="abc-123"
-```
-
----
-
-## Getting Started
+## Quick Start
 
 ### Prerequisites
-
 - Docker & Docker Compose
-- Java 25 (for local development)
+- Java 25
 - Git
 
-### One Command Start
+### Run Locally (API + PostgreSQL)
 
 ```bash
-# Clone the repository
-git clone https://github.com/your-username/workshop_rest_api.git
+git clone https://github.com/unspoken-tech-org/workshop_rest_api.git
 cd workshop_rest_api
 
-# Start PostgreSQL database
+# Start local PostgreSQL
 docker compose --project-directory . -p workshop_rest_api -f apps/api/compose/local.yml up -d
 
-# Run the application
+# Run the API (http://localhost:8080 · Swagger UI: /swagger-ui.html · Health: /actuator/health)
 ./gradlew :apps:api:bootRun
 ```
 
-### Service Endpoints
-
-| Service      | URL                                     | Purpose            |
-|--------------|-----------------------------------------|--------------------|
-| API          | `http://localhost:8080`                 | REST API           |
-| Health Check | `http://localhost:8080/actuator/health` | Application health |
-| Database     | `localhost:5445`                        | PostgreSQL (dev)   |
-
-### Stopping the Environment
+### Run Locally with Full OTLP Observability Stack
 
 ```bash
-# Stop containers and remove volumes (clean slate)
-docker compose --project-directory . -p workshop_rest_api -f apps/api/compose/local.yml down --volumes
+docker compose --project-directory . -p workshop-observability-local \
+  -f platform/observability/local/compose.yml --profile api up -d --build --wait
+# Grafana UI: http://localhost:3000 (admin/admin)
 ```
 
-### Running Tests
+See [`platform/observability/local/README.md`](platform/observability/local/README.md) for seed data, dashboards, and teardown commands.
+
+### Run Test Suites
 
 ```bash
-# All tests (unit + integration)
+# Unit + Testcontainers integration tests
 ./gradlew :apps:api:test :apps:api:integrationTests
-
-# Integration tests only (~200 scenarios)
-./gradlew :apps:api:integrationTests
 ```
-
----
-
-## CI/CD Pipeline
-
-### Deployment Architecture
-
-The project uses a robust **Self-Hosted** deployment pipeline designed for reliability and zero-downtime updates.
-
-```
-┌─────────────┐
-│  Git Tag    │
-│  (v1.0.0)   │
-└──────┬──────┘
-       │
-       ▼
-┌──────────────────────────────────────────────────────────────────────────┐
-│                             GitHub Actions                               │
-│                          (Self-Hosted Runner)                            │
-│                                                                          │
-│  ┌──────────┐    ┌──────────┐    ┌──────────┐    ┌──────────┐            │
-│  │  BUILD   ├───►│  DEPLOY  ├───►│  VERIFY  ├───►│ CLEANUP  │            │
-│  └────┬─────┘    └────┬─────┘    └────┬─────┘    └──────────┘            │
-│       │               │               │                                  │
-│   1. Backup       4. Compose Up   6. Obs. Check                          │
-│   2. Inject Keys  5. Health Check 7. pgBackRest                          │
-│   3. Build Img        │                                                  │
-│                       ▼                                                  │
-│                 (Rollback on Fail)                                       │
-└──────────────────────────────────────────────────────────────────────────┘
-```
-
-### Pipeline Features
-
-| Feature           | Implementation                                                 |
-|-------------------|----------------------------------------------------------------|
-| **Trigger**       | Push to tag `v*` (e.g., `v1.2.0`) or Manual Dispatch           |
-| **Runner**        | Self-hosted on target server                                   |
-| **Secrets**       | Injected via GitHub Secrets → `.env` & `config/keys/`          |
-| **Backup**        | Current running image is tagged `:backup` before build         |
-| **Rollback**      | **Automated** restore of `:backup` image if Health Check fails |
-| **Verification**  | Validates Loki, Grafana, Promtail, and PostgreSQL status       |
-| **Observability** | Deploys with full logging stack enabled                        |
-
-### Health & Safety Checks
-
-The pipeline implements a "Trust but Verify" approach:
-
-1. **API Health:** Polls `/actuator/health` for 90 attempts (approx 7.5 min).
-2. **Observability:** Ensures logs are being collected and Grafana is accessible.
-3. **Backup Stanza:** Verifies pgBackRest configuration is valid.
-4. **Rollback:** If the API fails to start, the previous stable image is immediately restored to minimize downtime.
-
-### Environments
-
-- **Production:** Deploys from `main` (via tags) to `api.eletroluk.com`.
-- **QA:** Manual deployment via `workflow_dispatch` to `api-qa.eletroluk.com` (Isolated DB and Keys).
-
----
-
-### Compose and deployment paths
-
-The checkout layout is independent from the names kept on deployment hosts. GitHub Actions validate each source before
-uploading it, while `COMPOSE_FILE` and `DEPLOY_DIR` continue to identify the existing remote files and directories.
-
-| Component | Repository sources |
-|-----------|--------------------|
-| API | `apps/api/compose/{production,qa,local}.yml`, `apps/api/docker/`, `apps/api/infra/pgbackrest/` |
-| Gateway | `platform/gateway/compose/`, `platform/gateway/caddy/` |
-| Observability | `platform/observability/{control-plane,edge,local}/` |
-
-The API image is built with the repository root as Buildx context (`context: .`) and
-`apps/api/docker/Dockerfile` as the Dockerfile, because the Dockerfile copies the shared Gradle wrapper and modules.
-
-For local Compose commands, always keep the repository root as the project directory and set an explicit project name,
-for example `docker compose --project-directory . -p workshop-observability-local -f platform/observability/local/compose.yml --profile api up -d --build --wait`.
-
----
-
-## Database Migrations
-
-Schema changes are managed through Flyway migrations:
-
-```
-apps/api/src/main/resources/db/migration/postgresql/
-├── V1__10_08_2025_initial.sql
-├── V2__31_08_2025_add_many_to_many_customer_phones.sql
-├── V3__03_09_2025_sanatize_data.sql
-├── V4__02_12_25_fix_color_duplicates_before_unique_constraints.sql
-├── V5__02_12_25_add_unique_constraints.sql
-├── V6__03_01_2026_create_api_keys_table.sql
-└── V7__03_01_2026_create_refresh_tokens_table.sql
-```
-
-**Migration Best Practices Applied:**
-
-- Forward-only migrations (no rollbacks in production)
-- Idempotent operations where possible
-- Data migrations separated from schema migrations
-- Baseline on migrate for existing databases
 
 ---
 
 ## Project Structure
 
-```
+```text
 workshop_rest_api/
-├── build.gradle                         # Projeto raiz e agregador Gradle
-├── settings.gradle                       # Inclui :apps:api e :apps:security
-├── gradlew                               # Wrapper Gradle compartilhado
 ├── apps/
 │   ├── api/
-│   │   ├── build.gradle
-│   │   ├── src/main/java/com/tproject/workshop/ # Código da API
-│   │   ├── src/main/resources/                  # Flyway, SQL e chaves
-│   │   └── src/test/                            # Testes unitários e integração
-│   └── security/                                # Scaffold vazio para a futura extração de segurança
-├── apps/api/compose/
-│   ├── local.yml               # Desenvolvimento: banco de dados
-│   ├── production.yml          # Produção: aplicação + banco
-│   └── qa.yml                  # QA: ambiente isolado
-├── apps/api/docker/
-│   ├── Dockerfile               # Imagem multi-stage da API (contexto raiz)
-│   └── Dockerfile.pgbackrest    # Sidecar de backup
-├── apps/api/infra/pgbackrest/   # Configuração pgBackRest
-├── platform/gateway/
-│   ├── compose/                 # Stacks de gateway (produção e QA)
-│   └── caddy/                   # Caddyfile e Dockerfile
-├── platform/observability/
-│   └── local/                   # Stack OTLP local (API sobre base sintética)
-└── .github/
-    ├── actions/
-    │   ├── shared/          # Shared composite actions (SSH setup + banners)
-    │   ├── api*/            # API production and QA deploy actions
-    │   ├── gateway*/        # Gateway production and QA deploy actions
-    │   └── observability*/  # Loki/Promtail/Grafana deploy actions
-    ├── scripts/
-    │   ├── api*/            # API deploy/rollback/verify/cleanup scripts
-    │   ├── gateway*/        # Gateway deploy/rollback/verify/cleanup scripts
-    │   └── observability*/  # Observability deploy/rollback/verify/cleanup scripts
-    └── workflows/
-        ├── deploy-api-prod.yml            # API Spring Boot (production)
-        ├── deploy-api-qa.yml              # API Spring Boot (QA)
-        ├── deploy-gateway-prod.yml        # Caddy Gateway (production)
-        ├── deploy-gateway-qa.yml           # Caddy Gateway (QA)
-        └── deploy-observability-prod.yml  # Loki + Grafana (production)
+│   │   ├── compose/              # Docker Compose stacks (local, qa, production)
+│   │   ├── docker/               # Multi-stage API Dockerfile & pgBackRest sidecar
+│   │   ├── infra/pgbackrest/     # WAL archiving & backup configuration
+│   │   └── src/
+│   │       ├── main/java/com/tproject/workshop/   # Domain, REST controllers, events, idempotency, security
+│   │       ├── main/resources/db/migration/       # Forward-only Flyway migrations
+│   │       ├── main/resources/db/query/           # Externalized native PostgreSQL queries
+│   │       └── test/                              # Unit & Testcontainers integration suites
+│   └── security/                 # Dedicated security module scaffold
+├── platform/
+│   ├── gateway/                  # Caddy reverse proxy & gateway Compose stacks
+│   └── observability/            # Local, edge, and control-plane OTLP stacks
+├── .github/workflows/            # CI, DevSecOps scans, DR restore test, and QA/Prod deploys
+├── .spectral.yaml                # OpenAPI contract linting rules
+├── AGENTS.md                     # Engineering guardrails & agent workflow rules
+└── CONVENTIONS.md                # Coding and architecture conventions
 ```
 
 ---
 
 ## License
 
-This project is proprietary software developed for internal use.
-
----
-
-<p align="center">
-  <sub>Engineered with attention to performance, maintainability, and operational excellence.</sub>
-</p>
+Proprietary software developed for internal operational use at Eletroluk. Shared publicly as a production engineering reference.
