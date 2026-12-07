@@ -1,6 +1,7 @@
 package com.tproject.workshop.dto.serviceorder;
 
 import com.tproject.workshop.enums.ServiceOrderStatusEnum;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -19,6 +20,8 @@ public record ServiceOrderSummaryResponse(
         String serialNumber,
         ServiceOrderStatusEnum status,
         String problem,
+        BigDecimal budgetFee,
+        BigDecimal serviceValue,
         boolean urgency,
         boolean revision,
         Integer technicianId,

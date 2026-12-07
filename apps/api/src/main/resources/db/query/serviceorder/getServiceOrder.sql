@@ -121,6 +121,7 @@ SELECT jsonb_build_object(
             'type', ty.type, 'brand', b.brand, 'model', m.model,
             'label', cd.label, 'serialNumber', cd.serial_number,
             'status', o.device_status, 'problem', o.problem,
+            'budgetFee', o.budget_fee, 'serviceValue', o.service_value,
             'urgency', o.has_urgency, 'revision', o.is_revision,
             'technicianId', o.id_technician, 'technicianName', t.technician_name,
             'entryDate', o.entry_date, 'departureDate', o.departure_date,
