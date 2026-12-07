@@ -10,7 +10,7 @@
 
 Production REST API powering **Eletroluk**, a live appliance repair workshop management system in daily production use by a 6-person repair team — engineered for near-zero-latency local networks with cloud-native reliability, security, and observability.
 
-> **Part of the Eletroluk Full-Stack System:** this backend pairs with the production Flutter desktop/web client in [`flutter-workshop-front`](https://github.com/unspoken-tech-org/flutter-workshop-front) via an OpenAPI-governed contract (Spectral) and RFC 9457 `ProblemDetail` error semantics.
+> **Part of the Eletroluk Full-Stack System:** this backend pairs with the Flutter desktop/web client in [`flutter-workshop-front`](https://github.com/unspoken-tech-org/flutter-workshop-front) via an OpenAPI-governed contract (Spectral) and RFC 9457 `ProblemDetail` error semantics, verified end-to-end by the Maestro suite in [`e2e-maestro`](https://github.com/unspoken-tech-org/e2e-maestro).
 
 ---
 
@@ -38,7 +38,7 @@ flowchart LR
 - **Hybrid Persistence (Implicit CQRS — 2.3x lower p50 latency):** Spring Data JPA handles transactional writes and entity invariants, while Spring JDBC executes externalized native PostgreSQL queries ([`db/query/`](apps/api/src/main/resources/db/query/)) using `LATERAL JOIN`, `json_agg()`, `pg_trgm` fuzzy search, and `unaccent()` to eliminate Hibernate N+1 overhead.
 - **Zero-Downtime Schema Evolution (Expand-and-Contract):** 25+ forward-only Flyway migrations, including a live expand-and-contract split of `devices` into `customer_devices` and `service_orders` ([`V20` expand](apps/api/src/main/resources/db/migration/postgresql/V20__20261127_customer_devices_expand.sql) → [`V26` contract](apps/api/src/main/resources/db/migration/postgresql/V26__20261206_contract_devices_to_service_orders.sql)) without breaking older clients.
 - **Security & Idempotency by Design:** Device-bound API keys, short-lived RS256 JWTs, hashed API keys & revocable opaque refresh tokens ([`V14`](apps/api/src/main/resources/db/migration/postgresql/V14__20261120_hash_api_keys_and_refresh_tokens.sql), token-version revocation in `V17`), RBAC (`ADMIN` / `SERVICE`), and database-backed idempotency keys ([`V19`](apps/api/src/main/resources/db/migration/postgresql/V19__20261126_idempotency_keys.sql)).
-- **DevSecOps CI & Automated Disaster Recovery:** Every PR runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml) with StepSecurity Harden Runner, Trivy gates (bootJar, filesystem SARIF, and built Docker image), [Spectral OpenAPI contract linting](.spectral.yaml), ShellCheck, JaCoCo, and **Testcontainers** integration tests. Backups (pgBackRest WAL archiving) are continuously verified via [`restore-test.yml`](.github/workflows/restore-test.yml).
+- **DevSecOps CI, Full-Stack E2E & Automated Disaster Recovery:** Every PR runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml) with StepSecurity Harden Runner, Trivy gates (bootJar, filesystem SARIF, and built Docker image), [Spectral OpenAPI contract linting](.spectral.yaml), ShellCheck, JaCoCo, and **Testcontainers** integration tests. End-to-end journeys (70+ flows, fault injection, and WhatsApp mocks) are verified against the real API and ephemeral `tmpfs` PostgreSQL in [`e2e-maestro`](https://github.com/unspoken-tech-org/e2e-maestro). Backups (pgBackRest WAL archiving) are continuously verified via [`restore-test.yml`](.github/workflows/restore-test.yml).
 - **Zero-Downtime Self-Hosted Delivery:** Production deploys ([`deploy-api-prod.yml`](.github/workflows/deploy-api-prod.yml)) tag the active image as `:backup`, inject secrets into isolated QA/Prod environments (separate databases & RSA keypairs), verify `/actuator/health`, and automatically roll back on failure.
 - **Full OTLP Observability:** Local and production stacks ship logs, metrics, and traces through OpenTelemetry Collector, Alloy, Loki 3, Prometheus 3, Tempo, and Grafana with `X-Request-Id` correlation and sensitive-field masking (CPF, tokens, passwords).
 - **AI-Ready Engineering Governance:** Repository guardrails, architectural conventions, and verification standards are codified in [`AGENTS.md`](AGENTS.md) and [`CONVENTIONS.md`](CONVENTIONS.md) so both humans and coding agents adhere to the same CI-enforced bar.
@@ -78,7 +78,7 @@ Same endpoint, same payload (`GET /v1/customer/{id}`), 1,000 requests at 50 conc
 | **Persistence & Schema** | PostgreSQL 16, Spring Data JPA, Spring JDBC, SimpleFlatMapper, Flyway 11.20 |
 | **API & Contracts** | Springdoc OpenAPI 2.10, Spectral linting (`.spectral.yaml`), RFC 9457 `ProblemDetail` |
 | **Security** | Spring Security, RS256 JWT, hashed API keys & refresh tokens, RBAC |
-| **Testing & Quality** | JUnit 5, Testcontainers 2.0 (PostgreSQL), JaCoCo, Spotless, Trivy, ShellCheck |
+| **Testing & Quality** | JUnit 5, Testcontainers 2.0 (PostgreSQL), Maestro E2E ([`e2e-maestro`](https://github.com/unspoken-tech-org/e2e-maestro)), JaCoCo, Spotless, Trivy, ShellCheck |
 | **Infra & Observability** | Docker multi-stage builds, Caddy, Cloudflare Tunnel, pgBackRest, OTLP (Loki 3, Prometheus 3, Tempo, Grafana) |
 
 ---
