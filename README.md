@@ -10,7 +10,7 @@
 
 Production REST API powering **Eletroluk**, a live appliance repair workshop management system in daily production use by a 6-person repair team — engineered for near-zero-latency local networks with cloud-native reliability, security, and observability.
 
-> **Part of the Eletroluk Full-Stack System:** this backend pairs with the Flutter desktop/web client in [`flutter-workshop-front`](https://github.com/unspoken-tech-org/flutter-workshop-front) via an OpenAPI-governed contract (Spectral) and RFC 9457 `ProblemDetail` error semantics, verified end-to-end by the Maestro suite in [`e2e-maestro`](https://github.com/unspoken-tech-org/e2e-maestro).
+> **Part of the Eletroluk Full-Stack System:** this backend pairs with the Flutter desktop/web client in [`flutter-workshop-front`](https://github.com/unspoken-tech-org/flutter-workshop-front) via an OpenAPI-governed contract (Spectral) and RFC 9457 `ProblemDetail` error semantics, verified end-to-end by [`e2e-maestro`](https://github.com/unspoken-tech-org/e2e-maestro) and governed by [`workshop-coord`](https://github.com/unspoken-tech-org/workshop-coord).
 
 ---
 
@@ -41,7 +41,7 @@ flowchart LR
 - **DevSecOps CI, Full-Stack E2E & Automated Disaster Recovery:** Every PR runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml) with StepSecurity Harden Runner, Trivy gates (bootJar, filesystem SARIF, and built Docker image), [Spectral OpenAPI contract linting](.spectral.yaml), ShellCheck, JaCoCo, and **Testcontainers** integration tests. End-to-end journeys (70+ flows, fault injection, and WhatsApp mocks) are verified against the real API and ephemeral `tmpfs` PostgreSQL in [`e2e-maestro`](https://github.com/unspoken-tech-org/e2e-maestro). Backups (pgBackRest WAL archiving) are continuously verified via [`restore-test.yml`](.github/workflows/restore-test.yml).
 - **Zero-Downtime Self-Hosted Delivery:** Production deploys ([`deploy-api-prod.yml`](.github/workflows/deploy-api-prod.yml)) tag the active image as `:backup`, inject secrets into isolated QA/Prod environments (separate databases & RSA keypairs), verify `/actuator/health`, and automatically roll back on failure.
 - **Full OTLP Observability:** Local and production stacks ship logs, metrics, and traces through OpenTelemetry Collector, Alloy, Loki 3, Prometheus 3, Tempo, and Grafana with `X-Request-Id` correlation and sensitive-field masking (CPF, tokens, passwords).
-- **AI-Ready Engineering Governance:** Repository guardrails, architectural conventions, and verification standards are codified in [`AGENTS.md`](AGENTS.md) and [`CONVENTIONS.md`](CONVENTIONS.md) so both humans and coding agents adhere to the same CI-enforced bar.
+- **AI-Ready Engineering Governance:** Repository guardrails, architectural conventions, and verification standards are codified in [`AGENTS.md`](AGENTS.md), [`CONVENTIONS.md`](CONVENTIONS.md), and the multi-repo governance hub [`workshop-coord`](https://github.com/unspoken-tech-org/workshop-coord) so both humans and coding agents adhere to the same CI-enforced bar.
 
 ---
 
