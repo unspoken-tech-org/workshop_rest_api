@@ -122,6 +122,8 @@ public class ServiceOrderRepositoryJdbcImpl implements ServiceOrderRepositoryJdb
                         .map(ServiceOrderStatusEnum::fromString)
                         .orElse(null),
                 rs.getString("problem"),
+                rs.getBigDecimal("budget_fee"),
+                rs.getBigDecimal("service_value"),
                 rs.getBoolean("urgency"),
                 rs.getBoolean("revision"),
                 (Integer) rs.getObject("technician_id"),
