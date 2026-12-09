@@ -1,6 +1,8 @@
 package com.tproject.workshop.utils;
 
 import java.text.Normalizer;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Function;
@@ -27,6 +29,20 @@ public final class CatalogName {
         if (raw == null) {
             return null;
         }
+        return fold(raw).replaceAll("[^a-z0-9]", "");
+    }
+
+    /** Words of the name ({@code [a-z0-9]+} after folding case and accents), in sorted order. */
+    public static List<String> sortedWords(String raw) {
+        String folded = fold(raw).replaceAll("\\p{M}+", "");
+        return Arrays.stream(folded.split("[^a-z0-9]+"))
+                .filter(word -> !word.isEmpty())
+                .sorted()
+                .toList();
+    }
+
+    /** Lower case with accents decomposed into combining marks, which callers must drop. */
+    private static String fold(String raw) {
         String folded =
                 raw.toLowerCase(Locale.ROOT)
                         .replace("ß", "ss")
@@ -35,7 +51,7 @@ public final class CatalogName {
                         .replace("ø", "o")
                         .replace("đ", "d")
                         .replace("ł", "l");
-        return Normalizer.normalize(folded, Normalizer.Form.NFD).replaceAll("[^a-z0-9]", "");
+        return Normalizer.normalize(folded, Normalizer.Form.NFD);
     }
 
     /**
