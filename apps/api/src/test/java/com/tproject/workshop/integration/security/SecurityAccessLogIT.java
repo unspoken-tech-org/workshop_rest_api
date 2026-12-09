@@ -2,6 +2,7 @@ package com.tproject.workshop.integration.security;
 
 import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -9,7 +10,9 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.tproject.workshop.integration.support.AbstractIntegrationTest;
 import com.tproject.workshop.support.fixtures.IntegrationFixtures;
+import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,6 +40,8 @@ class SecurityAccessLogIT extends AbstractIntegrationTest {
         accessLogger = (Logger) LoggerFactory.getLogger("http.access");
         previousLevel = accessLogger.getLevel();
         accessLogger.setLevel(Level.INFO);
+        // Written by the server thread while the test reads it.
+        appender.list = new CopyOnWriteArrayList<>();
         appender.start();
         accessLogger.addAppender(appender);
     }
@@ -56,6 +61,7 @@ class SecurityAccessLogIT extends AbstractIntegrationTest {
                 .then()
                 .statusCode(HttpStatus.UNAUTHORIZED.value());
 
+        awaitMessages(1);
         assertThat(messages())
                 .singleElement()
                 .satisfies(message -> {
@@ -68,6 +74,7 @@ class SecurityAccessLogIT extends AbstractIntegrationTest {
     void shouldLogForbiddenAndDeniedActuatorRequests() {
         // Obtaining the token is itself a logged request.
         var serviceSpec = getServiceAuthenticatedSpec();
+        awaitMessages(1);
         appender.list.clear();
 
         given().spec(serviceSpec)
@@ -75,6 +82,7 @@ class SecurityAccessLogIT extends AbstractIntegrationTest {
                 .get("/actuator/info")
                 .then()
                 .statusCode(HttpStatus.FORBIDDEN.value());
+        awaitMessages(1);
 
         given().spec(SPEC)
                 .auth()
@@ -85,6 +93,7 @@ class SecurityAccessLogIT extends AbstractIntegrationTest {
                 .then()
                 .statusCode(HttpStatus.UNAUTHORIZED.value());
 
+        awaitMessages(2);
         assertThat(messages()).hasSize(2);
         assertThat(messages().get(0)).contains("GET", "unmatched", "403");
         assertThat(messages().get(1)).contains("GET", "unmatched", "401");
@@ -95,6 +104,11 @@ class SecurityAccessLogIT extends AbstractIntegrationTest {
         given().spec(SPEC).when().get("/actuator/health").then().statusCode(HttpStatus.OK.value());
 
         assertThat(messages()).isEmpty();
+    }
+
+    /** The filter logs after the response is written, so the client can get it first. */
+    private void awaitMessages(int count) {
+        await().atMost(Duration.ofSeconds(5)).until(() -> messages().size() >= count);
     }
 
     private List<String> messages() {
