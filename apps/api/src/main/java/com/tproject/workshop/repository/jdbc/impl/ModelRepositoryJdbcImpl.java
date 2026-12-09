@@ -1,7 +1,7 @@
 package com.tproject.workshop.repository.jdbc.impl;
 
-import com.tproject.workshop.dto.model.ModelResponseDto;
 import com.tproject.workshop.dto.model.ModelSearchParam;
+import com.tproject.workshop.dto.model.ModelSearchResponse;
 import com.tproject.workshop.repository.jdbc.ModelRepositoryJdbc;
 import com.tproject.workshop.utils.UtilsSql;
 import java.sql.Types;
@@ -22,20 +22,21 @@ public class ModelRepositoryJdbcImpl implements ModelRepositoryJdbc {
     private final NamedParameterJdbcTemplate jdbcTemplate;
 
     @Override
-    public Page<ModelResponseDto> searchModels(ModelSearchParam params) {
+    public Page<ModelSearchResponse> searchModels(ModelSearchParam params) {
         MapSqlParameterSource sqlParams =
                 new MapSqlParameterSource()
                         .addValue("TYPE_ID", params.typeId(), Types.INTEGER)
                         .addValue("BRAND_ID", params.brandId(), Types.INTEGER)
                         .addValue("QUERY", params.query(), Types.VARCHAR)
+                        .addValue("INCLUDE_OTHER_TYPES", params.includeOtherTypes(), Types.BOOLEAN)
                         .addValue("PAGE_SIZE", params.size(), Types.INTEGER)
                         .addValue("OFFSET", (long) params.page() * params.size(), Types.BIGINT);
 
-        List<ModelResponseDto> models =
+        List<ModelSearchResponse> models =
                 jdbcTemplate.query(
                         UtilsSql.getQuery("model/searchModels"),
                         sqlParams,
-                        getModelResponseDtoMapper());
+                        getModelSearchResponseMapper());
 
         Long total =
                 jdbcTemplate.queryForObject(
@@ -45,7 +46,12 @@ public class ModelRepositoryJdbcImpl implements ModelRepositoryJdbc {
                 models, PageRequest.of(params.page(), params.size()), total != null ? total : 0);
     }
 
-    private RowMapper<ModelResponseDto> getModelResponseDtoMapper() {
-        return (rs, rowNum) -> new ModelResponseDto(rs.getInt("id_model"), rs.getString("model"));
+    private RowMapper<ModelSearchResponse> getModelSearchResponseMapper() {
+        return (rs, rowNum) ->
+                new ModelSearchResponse(
+                        rs.getInt("id_model"),
+                        rs.getString("model"),
+                        rs.getBoolean("in_selected_type"),
+                        List.of((String[]) rs.getArray("type_names").getArray()));
     }
 }
