@@ -109,10 +109,16 @@ jobs:
   # ===========================================
   # The hosted runner ships with Docker, which Testcontainers
   # uses to start the PostgreSQL container for the tests.
-  integration-tests:
-    name: Integration Tests
+  # The Spring contexts take most of the CPU, so the classes are split across
+  # runners, not across processes of one runner.
+  integration-shards:
+    name: Integration Tests (${{ matrix.shard }}/3)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
 
     steps:
       - name: Harden Runner
@@ -143,12 +149,20 @@ jobs:
 
       - name: Run Integration Tests
         if: steps.scope.outputs.code == 'true'
-        run: ./gradlew :apps:api:integrationTests
+        run: ./gradlew :apps:api:integrationTests -PitShard=${{ matrix.shard }}/3
 
-      # OpenApiExportIT writes the SpringDoc document to build/openapi/openapi.json;
+      - name: Cache Spectral
+        if: steps.scope.outputs.code == 'true' && matrix.shard == 1
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ~/.npm
+          key: spectral-${{ runner.os }}-${{ hashFiles('scripts/lint-openapi.sh') }}
+
+      # OpenApiExportIT writes the SpringDoc document to build/openapi/openapi.json
+      # and always runs on shard 1 (apps/api/build.gradle);
       # the ruleset (.spectral.yaml) locks the REST contract of new routes.
       - name: Lint OpenAPI contract (Spectral)
-        if: steps.scope.outputs.code == 'true'
+        if: steps.scope.outputs.code == 'true' && matrix.shard == 1
         run: bash scripts/lint-openapi.sh --no-export
 
       - name: Generate JaCoCo Integration Test Report
@@ -159,11 +173,28 @@ jobs:
         if: always() && steps.scope.outputs.code == 'true'
         uses: actions/upload-artifact@6b68470975f00706eebefb1dd4cc04ee70160b7a # v6
         with:
-          name: jacoco-integration-report
+          name: jacoco-integration-report-${{ matrix.shard }}
           path: |
             apps/api/build/reports/jacoco/test/
             apps/api/build/jacoco/integrationTests.exec
           retention-days: 14
+
+  # Required check: passes only if every shard passed.
+  integration-tests:
+    name: Integration Tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    needs: integration-shards
+    if: always()
+    permissions: {}
+
+    steps:
+      - name: Check shards
+        env:
+          SHARDS_RESULT: ${{ needs.integration-shards.result }}
+        run: |
+          echo "shards: ${SHARDS_RESULT}"
+          [[ "${SHARDS_RESULT}" == "success" ]]
 
   # ===========================================
   # JOB 3: SECURITY SCAN (TRIVY)
@@ -185,13 +216,6 @@ jobs:
 
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # The PR merge commit and its base, for the docs-only check.
-          fetch-depth: 2
-
-      - name: Detect code changes
-        id: scope
-        uses: ./.github/actions/shared/detect-code-changes
 
       - name: Setup Trivy
         uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514 # v0.2.6
@@ -208,7 +232,7 @@ jobs:
           key: trivy-db-latest
           restore-keys: trivy-db-
 
-      # The fs scans always run, docs included: they also look for secrets.
+      # This job always runs in full, docs included: the scans also look for secrets.
       # Report only: never fails, so the SARIF is always uploaded.
       - name: Run Trivy vulnerability scanner (SARIF)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -253,10 +277,66 @@ jobs:
           cache: false
           exit-code: '1'
 
+  # ===========================================
+  # JOB 4: API IMAGE SCAN (TRIVY)
+  # ===========================================
+  image-scan:
+    name: API Image Scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # packages: read only here, for the build cache.
+    permissions:
+      contents: read
+      packages: read
+
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The PR merge commit and its base, for the docs-only check.
+          fetch-depth: 2
+
+      - name: Detect code changes
+        id: scope
+        uses: ./.github/actions/shared/detect-code-changes
+
+      - name: Setup Trivy
+        if: steps.scope.outputs.code == 'true'
+        uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514 # v0.2.6
+        with:
+          version: v0.70.0
+          cache: true
+
+      # Read only: trivy-db-cache.yml saves it on main. On a miss or an outdated
+      # copy, Trivy downloads the databases itself.
+      - name: Restore Trivy databases
+        if: steps.scope.outputs.code == 'true'
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: .cache/trivy
+          key: trivy-db-latest
+          restore-keys: trivy-db-
+
       - name: Set up Docker Buildx
         if: steps.scope.outputs.code == 'true'
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
+      # The package is private, so reading its build cache needs a login.
+      - name: Login to GHCR
+        if: steps.scope.outputs.code == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Reuses the dependency layers of the last production build (read only). The
+      # runtime stage is always rebuilt, so the scan sees current Alpine packages.
       - name: Build API Docker image
         if: steps.scope.outputs.code == 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -267,14 +347,14 @@ jobs:
           push: false
           tags: workshop-api:ci
           build-args: SERVICE_VERSION=ci
+          cache-from: type=registry,ref=ghcr.io/unspoken-tech-org/workshop_rest_api:buildcache-prod
+          no-cache-filters: runtime
 
-      # Covers the OS packages and the JARs inside the Boot JAR. The fs scans do not
-      # fetch the Java database, so its update stays on here.
+      # Covers the OS packages and the JARs inside the Boot JAR. Trivy
+      # downloads the databases here if the cache is missing or outdated.
       - name: Run Trivy image vulnerability scanner (gate)
         if: steps.scope.outputs.code == 'true'
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        env:
-          TRIVY_SKIP_DB_UPDATE: true
         with:
           scan-type: 'image'
           image-ref: 'workshop-api:ci'
@@ -288,7 +368,7 @@ jobs:
           exit-code: '1'
 
   # ===========================================
-  # JOB 4: SHELLCHECK
+  # JOB 5: SHELLCHECK
   # ===========================================
   shellcheck:
     name: ShellCheck
