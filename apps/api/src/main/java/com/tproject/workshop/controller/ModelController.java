@@ -5,6 +5,7 @@ import com.tproject.workshop.dto.PageResponse;
 import com.tproject.workshop.dto.model.CreateModelRequest;
 import com.tproject.workshop.dto.model.ModelResponseDto;
 import com.tproject.workshop.dto.model.ModelSearchParam;
+import com.tproject.workshop.dto.model.ModelSearchResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -21,11 +22,11 @@ public interface ModelController {
     @Operation(
             summary = "Search models",
             description =
-                    "Full-text fuzzy search across model names, filtered by brand. Supports pagination.")
+                    "Full-text fuzzy search across model names, filtered by brand and type. With includeOtherTypes, also returns the models the brand has only in other types. Supports pagination.")
     @ApiGlobalResponses
     @ApiResponse(responseCode = "200", description = "Search results retrieved successfully")
     @PostMapping("/search")
-    PageResponse<ModelResponseDto> search(@RequestBody @Valid ModelSearchParam params);
+    PageResponse<ModelSearchResponse> search(@RequestBody @Valid ModelSearchParam params);
 
     @Operation(
             summary = "Create or return existing model",

@@ -204,6 +204,7 @@ class ModelControllerIT extends AbstractIntegrationTest {
 
         JsonPath body = create(Map.of("model", raw), HttpStatus.CREATED);
 
+        assertThat(body.getMap("$")).containsOnlyKeys("idModel", "model");
         assertThat(body.getString("model")).isEqualTo(normalized);
         assertThat(
                         jdbcTemplate.queryForObject(
