@@ -152,17 +152,17 @@ jobs:
         run: ./gradlew :apps:api:integrationTests -PitShard=${{ matrix.shard }}/3
 
       - name: Cache Spectral
-        if: steps.scope.outputs.code == 'true' && matrix.shard == 1
+        if: steps.scope.outputs.code == 'true' && matrix.shard == 3
         uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
         with:
           path: ~/.npm
           key: spectral-${{ runner.os }}-${{ hashFiles('scripts/lint-openapi.sh') }}
 
       # OpenApiExportIT writes the SpringDoc document to build/openapi/openapi.json
-      # and always runs on shard 1 (apps/api/build.gradle);
+      # and always runs on the last shard (apps/api/build.gradle);
       # the ruleset (.spectral.yaml) locks the REST contract of new routes.
       - name: Lint OpenAPI contract (Spectral)
-        if: steps.scope.outputs.code == 'true' && matrix.shard == 1
+        if: steps.scope.outputs.code == 'true' && matrix.shard == 3
         run: bash scripts/lint-openapi.sh --no-export
 
       - name: Generate JaCoCo Integration Test Report

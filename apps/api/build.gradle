@@ -158,8 +158,8 @@ tasks.register('integrationTests', Test) {
         fileTree('src/test/java').matching { include '**/*IT.java' }.files
             .sort { a, b -> b.length() <=> a.length() ?: a.path <=> b.path }
             .eachWithIndex { file, index -> shardByClass[file.name - '.java'] = index % total + 1 }
-        // CI lints the exported OpenAPI document on shard 1.
-        shardByClass['OpenApiExportIT'] = 1
+        // CI lints the exported OpenAPI document on the last shard, the lightest one.
+        shardByClass['OpenApiExportIT'] = total
         // Anything not named *IT goes to shard 1, so no tagged class is left out.
         exclude { element ->
             !element.directory &&
