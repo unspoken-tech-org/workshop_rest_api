@@ -143,6 +143,29 @@ tasks.register('integrationTests', Test) {
     useJUnitPlatform {
         includeTags("integration")
     }
+
+    // -PitShard=<n>/<total> runs one slice of the classes (CI splits them across runners).
+    def shardSpec = providers.gradleProperty('itShard').getOrNull()
+    if (shardSpec != null) {
+        def parts = (shardSpec =~ /^([1-9]\d*)\/([1-9]\d*)$/)
+        if (!parts.matches() || parts.group(1).toInteger() > parts.group(2).toInteger()) {
+            throw new GradleException("itShard must be <n>/<total>, got '${shardSpec}'")
+        }
+        int shard = parts.group(1).toInteger()
+        int total = parts.group(2).toInteger()
+        // Largest source files first, dealt in turns: a new *IT class gets a shard by itself.
+        def shardByClass = [:]
+        fileTree('src/test/java').matching { include '**/*IT.java' }.files
+            .sort { a, b -> b.length() <=> a.length() ?: a.path <=> b.path }
+            .eachWithIndex { file, index -> shardByClass[file.name - '.java'] = index % total + 1 }
+        // CI lints the exported OpenAPI document on the last shard, the lightest one.
+        shardByClass['OpenApiExportIT'] = total
+        // Anything not named *IT goes to shard 1, so no tagged class is left out.
+        exclude { element ->
+            !element.directory &&
+                shardByClass.getOrDefault(element.name.replaceFirst(/(\$.*)?\.class$/, ''), 1) != shard
+        }
+    }
 }
 
 jacoco {
