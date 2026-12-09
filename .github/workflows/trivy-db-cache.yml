@@ -1,0 +1,74 @@
+# ===========================================================
+# Refreshes the Trivy databases in the Actions cache of main.
+#
+# ci.yml only restores this cache: PRs can read what main saved, and a copy
+# per PR (about 1 GB each) would fill the 10 GB limit of the repository.
+# ===========================================================
+
+name: Trivy DB Cache
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Trivy treats a database older than 24 hours as outdated.
+    - cron: '0 5,17 * * *'
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/trivy-db-cache.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trivy-db-cache
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    name: Refresh Trivy DB Cache
+    # A cache saved on another branch is not visible to PRs.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # actions: write only here, to delete the previous copies.
+    permissions:
+      contents: read
+      actions: write
+
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Setup Trivy
+        uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514 # v0.2.6
+        with:
+          version: v0.70.0
+          cache: true
+
+      - name: Download databases
+        run: |
+          trivy image --cache-dir .cache/trivy --download-db-only
+          trivy image --cache-dir .cache/trivy --download-java-db-only
+
+      - name: Save databases
+        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: .cache/trivy
+          key: trivy-db-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Delete previous copies
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          CURRENT_KEY: trivy-db-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          keys="$(gh cache list --ref refs/heads/main --key trivy-db- --limit 100 --json key --jq '.[].key')"
+          # Without the new copy in the list, keep the old ones.
+          grep -qxF "$CURRENT_KEY" <<<"$keys" || { echo "::error::$CURRENT_KEY was not saved"; exit 1; }
+          while read -r key; do
+            [[ "$key" == "$CURRENT_KEY" ]] || gh cache delete "$key" --ref refs/heads/main
+          done <<<"$keys"

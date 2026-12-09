@@ -27,4 +27,4 @@ Reference guide for workflows, composite actions, and remote deploy scripts.
 - `production`: `deploy-api-prod.yml` (final `vX.Y.Z` tags on `main`/`release/*`), `deploy-gateway-prod.yml` (tags `v*.*.*`, `release/*`).
 - `qa` (no reviewer): `deploy-api-qa.yml` (tags `vX.Y.Z-rc.N` or dispatch).
 - `qa-observability` / `production-observability` / `observability-terraform-apply`: `main` only (`deploy-observability-*`, `terraform-*`).
-- No Environment: `ci.yml`, `deploy-gateway-qa.yml`, `restore-test.yml`.
+- No Environment: `ci.yml`, `deploy-gateway-qa.yml`, `restore-test.yml`, `trivy-db-cache.yml`.

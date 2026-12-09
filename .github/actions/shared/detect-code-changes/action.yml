@@ -1,0 +1,25 @@
+name: Detect code changes
+description: >-
+  Tells docs-only PRs apart, so CI jobs can skip heavy steps and still report
+  their required check. Needs a checkout with fetch-depth 2 or more.
+
+outputs:
+  code:
+    description: "'false' only for a PR that changes nothing but docs"
+    value: ${{ steps.detect.outputs.code }}
+
+runs:
+  using: composite
+  steps:
+    - id: detect
+      shell: bash
+      run: |
+        code=true
+        if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+          # HEAD is the merge commit of the PR; its first parent is the base.
+          changed="$(git diff --name-only HEAD^1 HEAD)"
+          if [[ -n "$changed" ]] && ! grep -qvE '^docs/|\.md$' <<<"$changed"; then
+            code=false
+          fi
+        fi
+        echo "code=$code" | tee -a "$GITHUB_OUTPUT"
