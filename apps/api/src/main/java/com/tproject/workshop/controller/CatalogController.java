@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 @PreAuthorize("hasAnyRole('ADMIN', 'SERVICE')")
-@RequestMapping("/v1/catalog")
+@RequestMapping("/v1/catalogs")
 @Tag(name = "Catalog", description = "Checks shared by equipment types, brands and models")
 public interface CatalogController {
 

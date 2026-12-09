@@ -24,7 +24,7 @@ import org.springframework.http.HttpStatus;
 
 class CatalogControllerIT extends AbstractIntegrationTest {
 
-    private static final String PATH = "/v1/catalog/similar";
+    private static final String PATH = "/v1/catalogs/similar";
 
     @Autowired private ApplicationContext context;
     @Autowired private JwtService jwtService;
