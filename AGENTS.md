@@ -6,6 +6,7 @@ Only what the code, `CONVENTIONS.md`, and ArchUnit (`./gradlew check`) do not te
 
 - Format + unit/architecture checks: `./gradlew spotlessApply && ./gradlew check`
 - All API tests (unit + integration): `./gradlew :apps:api:test :apps:api:integrationTests`
+- Lint the OpenAPI contract (after adding or changing a route or DTO; CI blocks on it): `bash scripts/lint-openapi.sh`
 - Validate `.github/` workflows: `bash scripts/check-workflows.sh`
 - Local DB up / down+wipe: `docker compose --project-directory . -p workshop_rest_api -f apps/api/compose/local.yml up -d` / `down --volumes`
 - Local observability stack: `docker compose --project-directory . -p workshop-observability-local -f platform/observability/local/compose.yml --profile api up -d --build --wait`
