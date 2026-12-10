@@ -5,7 +5,6 @@ cd "${DEPLOY_DIR:-/home/workshop/deploy/gateway_stack}"
 LOCAL_IMAGE_NAME="${LOCAL_IMAGE_NAME:-workshop/caddy-gateway}"
 COMPOSE_FILE="${COMPOSE_FILE:-docker-compose-gateway.yml}"
 OVERRIDE_FILE="${COMPOSE_FILE%.yml}.override.yml"
-PREVIOUS_OVERRIDE="${OVERRIDE_FILE}.previous"
 
 if ! docker image inspect "${LOCAL_IMAGE_NAME}:backup" >/dev/null 2>&1; then
   echo "No backup image found"
@@ -29,15 +28,12 @@ if [ -f "infra/caddy/Caddyfile-gateway.previous" ]; then
   mv "infra/caddy/Caddyfile-gateway.previous" "infra/caddy/Caddyfile-gateway"
 fi
 
-if [ -f "${PREVIOUS_OVERRIDE}" ]; then
-  mv "${PREVIOUS_OVERRIDE}" "${OVERRIDE_FILE}"
-  docker compose -f "${COMPOSE_FILE}" -f "${OVERRIDE_FILE}" up -d --force-recreate caddy-gateway
-  echo "Rollback executed (override restored)"
-else
-  rm -f "${OVERRIDE_FILE}"
-  docker compose -f "${COMPOSE_FILE}" up -d --force-recreate caddy-gateway
-  echo "Rollback executed (alias :latest)"
-fi
+# The override names the image by registry tag, and a redeploy of the same tag moves it
+# to the new image. Without the override, compose runs :latest, now the backup image.
+# .previous: snapshot written by older versions of deploy.sh.
+rm -f "${OVERRIDE_FILE}" "${OVERRIDE_FILE}.previous"
+docker compose -f "${COMPOSE_FILE}" up -d --force-recreate caddy-gateway
+echo "Rollback executed (alias :latest)"
 
 # Health check pos-rollback (parity with deploy.sh)
 ATTEMPTS=30
