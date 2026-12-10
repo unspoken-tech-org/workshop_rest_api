@@ -12,7 +12,7 @@ fi
 
 docker tag "${LOCAL_IMAGE_NAME}:backup" "${LOCAL_IMAGE_NAME}:latest"
 
-# Restore previous compose and Caddyfile (snapshotted by the deploy-via-ssh action)
+# Restore previous compose and Caddyfile (snapshotted by the workflow snapshot step)
 if [ -f "${COMPOSE_FILE}.previous" ]; then
   echo "Restoring previous compose file"
   mv "${COMPOSE_FILE}.previous" "${COMPOSE_FILE}"
@@ -21,6 +21,13 @@ if [ -f "Caddyfile-gateway-qa.previous" ]; then
   echo "Restoring previous Caddyfile"
   rm -rf "Caddyfile-gateway-qa"
   mv "Caddyfile-gateway-qa.previous" "Caddyfile-gateway-qa"
+fi
+
+# The deploy failed before touching the container (marker written by deploy.sh): it still
+# runs the previous image, so restoring the files and the tag is enough.
+if [ ! -f .container-replaced ]; then
+  echo "Gateway container was not replaced, keeping it running"
+  exit 0
 fi
 
 docker compose -f "${COMPOSE_FILE}" up -d --force-recreate caddy-gateway-qa

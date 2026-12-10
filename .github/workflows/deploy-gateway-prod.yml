@@ -8,7 +8,7 @@
 #   .github/actions/shared/print-banner           -> standardized status log
 #   tailscale/github-action                        -> WireGuard tunnel for SSH
 # Remote scripts (executed on the server):
-#   .github/scripts/gateway/deploy.sh     -> pull, retag, backup, restart, healthcheck
+#   .github/scripts/gateway/deploy.sh     -> pull, retag, restart, healthcheck
 #   .github/scripts/gateway/rollback.sh   -> restore :backup image
 #   .github/scripts/gateway/verify.sh     -> caddy version + modules + admin health
 #   .github/scripts/gateway/cleanup.sh    -> Docker image prune
@@ -215,6 +215,30 @@ jobs:
           host: ${{ secrets.TS_TAILSCALE_IP }}
           known-hosts: ${{ secrets.PROD_SSH_KNOWN_HOSTS }}
 
+      # Before any change on the server: rollback.sh restores exactly this state, so the
+      # rollback below runs only after this step succeeds. A file that does not exist now
+      # must not keep a snapshot from an earlier deploy.
+      - name: Snapshot current gateway
+        id: snapshot
+        run: |
+          ssh -o ConnectTimeout=30 "${SSH_TARGET}" \
+            "DEPLOY_DIR='${DEPLOY_DIR}' COMPOSE_FILE='${COMPOSE_FILE}' LOCAL_IMAGE_NAME='${LOCAL_IMAGE_NAME}' bash -s" <<'EOF'
+          set -Eeuo pipefail
+          mkdir -p "${DEPLOY_DIR}"
+          cd "${DEPLOY_DIR}"
+          rm -f .container-replaced
+          for file in "${COMPOSE_FILE}" .env infra/caddy/Caddyfile-gateway; do
+            rm -f "${file}.previous"
+            if [ -f "${file}" ]; then cp -p "${file}" "${file}.previous"; fi
+          done
+          if docker image inspect "${LOCAL_IMAGE_NAME}:latest" >/dev/null 2>&1; then
+            docker tag "${LOCAL_IMAGE_NAME}:latest" "${LOCAL_IMAGE_NAME}:backup"
+            echo "Backup created: ${LOCAL_IMAGE_NAME}:backup"
+          else
+            echo "No previous image found, skipping backup"
+          fi
+          EOF
+
       - name: Sync compose and Caddyfile to server
         run: |
           set -e
@@ -239,13 +263,7 @@ jobs:
           docker compose --project-directory "${PAYLOAD_ROOT}" \
             --env-file "${PAYLOAD_ROOT}/.env" \
             -f "${COMPOSE_PAYLOAD}" config --quiet
-          # Snapshot previous versions (for rollback; .env too, since the previous
-          # compose may still read values from it)
-          ssh -o ConnectTimeout=30 "${SSH_TARGET}" \
-            "mkdir -p '${DEPLOY_DIR}/infra/caddy' && cd ${DEPLOY_DIR} && \
-             [ -f ${COMPOSE_FILE} ] && cp -p ${COMPOSE_FILE} ${COMPOSE_FILE}.previous || true && \
-             [ -f .env ] && cp -p .env .env.previous || true && \
-             [ -f infra/caddy/Caddyfile-gateway ] && cp -p infra/caddy/Caddyfile-gateway infra/caddy/Caddyfile-gateway.previous || true"
+          ssh -o ConnectTimeout=30 "${SSH_TARGET}" "mkdir -p '${DEPLOY_DIR}/infra/caddy'"
           # Sync new versions
           scp -o ConnectTimeout=30 \
             "${COMPOSE_PAYLOAD}" "${SSH_TARGET}:${DEPLOY_DIR}/${COMPOSE_FILE}"
@@ -280,7 +298,7 @@ jobs:
           cloudflare-tunnel-token-qa: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN_QA }}
 
       - name: Rollback on failure
-        if: failure()
+        if: failure() && steps.snapshot.outcome == 'success'
         run: |
           scp -o ConnectTimeout=30 \
             "${ROLLBACK_SCRIPT}" "${SSH_TARGET}:/tmp/"

@@ -29,20 +29,15 @@ for secret_name in cf_api_token admin_email cloudflare_tunnel_token; do
   chmod 444 "secrets/${secret_name}"
 done
 
-# Backup the CURRENT image before pulling the new one
-if docker image inspect "${LOCAL_IMAGE_NAME}:latest" >/dev/null 2>&1; then
-  docker tag "${LOCAL_IMAGE_NAME}:latest" "${LOCAL_IMAGE_NAME}:backup"
-  echo "Backup created: ${LOCAL_IMAGE_NAME}:backup"
-else
-  echo "No previous image found, skipping backup"
-fi
-
 # Pull the scanned image by digest: QA and PRD push to the same registry tags, so a
 # tag can move between the scan and this pull. The tag is then set locally only.
 IMAGE_REF="${REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}"
 docker --config "${DEPLOY_DIR}/.tmp/docker" pull "${IMAGE_REF}"
 docker tag "${IMAGE_REF}" "${REGISTRY}/${IMAGE_NAME}:${IMAGE_TAG}"
 docker tag "${REGISTRY}/${IMAGE_NAME}:${IMAGE_TAG}" "${LOCAL_IMAGE_NAME}:latest"
+
+# From here on the running container may change: rollback.sh must recreate it.
+touch .container-replaced
 
 # Restart the service. --force-recreate como em PRD: o Caddyfile é montado por bind,
 # então uma mudança só nele não troca a imagem e o compose manteria o container antigo.
