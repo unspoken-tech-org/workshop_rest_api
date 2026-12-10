@@ -6,7 +6,8 @@ import org.springframework.test.context.support.AbstractTestExecutionListener;
 
 /**
  * Cleans database tables before each integration test method and before {@code
- * SqlScriptsTestExecutionListener} (order 5000) executes {@code @Sql} setup scripts.
+ * SqlScriptsTestExecutionListener} (order 5000) executes {@code @Sql} setup scripts. Also points
+ * the shared {@link SwitchablePhotoStorage} back to the configured storage.
  */
 public final class DatabaseCleanerTestExecutionListener extends AbstractTestExecutionListener {
 
@@ -21,5 +22,9 @@ public final class DatabaseCleanerTestExecutionListener extends AbstractTestExec
     public void beforeTestMethod(TestContext testContext) {
         JdbcTemplate jdbcTemplate = testContext.getApplicationContext().getBean(JdbcTemplate.class);
         new DatabaseCleaner(jdbcTemplate).clean();
+        testContext
+                .getApplicationContext()
+                .getBeanProvider(SwitchablePhotoStorage.class)
+                .ifAvailable(SwitchablePhotoStorage::reset);
     }
 }

@@ -201,7 +201,7 @@ class ServiceOrderPhotoPersistenceIT extends AbstractIntegrationTest {
         assertThat(photoRepository.findByStatusAndCreatedAtBefore(PhotoStatus.PENDING, cutoff))
                 .hasSize(1);
         assertThat(
-                        photoRepository.findByServiceOrderIdAndStatusOrderByCreatedAtAsc(
+                        photoRepository.findByServiceOrderIdAndStatusOrderByCreatedAtAscIdAsc(
                                 orderId, PhotoStatus.CONFIRMED))
                 .hasSize(2);
         Long anyId = photoRepository.findAll().get(0).getId();

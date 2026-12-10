@@ -19,9 +19,11 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.Hibernate;
-import org.hibernate.annotations.CreationTimestamp;
 
-/** A photo attached to a service order. Timestamps are UTC instants ({@code timestamptz}). */
+/**
+ * A photo attached to a service order. Timestamps are UTC instants ({@code timestamptz}), set by
+ * the service from the application {@link java.time.Clock}.
+ */
 @Getter
 @Setter
 @NoArgsConstructor
@@ -74,7 +76,6 @@ public class ServiceOrderPhoto {
     @JoinColumn(name = "id_technician", nullable = false)
     private Technician technician;
 
-    @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
