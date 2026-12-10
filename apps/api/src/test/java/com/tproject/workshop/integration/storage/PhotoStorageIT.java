@@ -139,7 +139,7 @@ class PhotoStorageIT extends AbstractIntegrationTest {
     @Test
     void shouldReturnSameDownloadUrl_whileSigningWindowLastsAndNewUrlAfterwards() {
         String key = newKey();
-        MutableClock clock = new MutableClock(Instant.parse("2026-01-15T10:00:00Z"));
+        MutableClock clock = new MutableClock(Instant.parse("2026-01-15T10:03:27Z"));
         try (S3PhotoStorage fixed = adapter(bucket, clock)) {
             PresignedDownload first = fixed.presignGet(key, Optional.empty());
             clock.set(Instant.parse("2026-01-15T10:09:59Z"));
@@ -148,8 +148,15 @@ class PhotoStorageIT extends AbstractIntegrationTest {
             PresignedDownload nextWindow = fixed.presignGet(key, Optional.empty());
 
             assertThat(sameWindow).isEqualTo(first);
+            // Signed at the rounded instant of the injected clock, valid for 15 minutes.
+            assertThat(first.url().getRawQuery())
+                    .contains("X-Amz-Date=20260115T100000Z")
+                    .contains("X-Amz-Expires=900");
             assertThat(first.expiresAt()).isEqualTo(Instant.parse("2026-01-15T10:15:00Z"));
             assertThat(nextWindow.url()).isNotEqualTo(first.url());
+            assertThat(nextWindow.url().getRawQuery())
+                    .contains("X-Amz-Date=20260115T101000Z")
+                    .contains("X-Amz-Expires=900");
             assertThat(nextWindow.expiresAt()).isEqualTo(Instant.parse("2026-01-15T10:25:00Z"));
         }
     }
@@ -238,6 +245,33 @@ class PhotoStorageIT extends AbstractIntegrationTest {
                     .extracting(e -> ((PhotoStorageUnavailableException) e).getErrorCode())
                     .isEqualTo(ErrorCode.PHOTO_STORAGE_UNAVAILABLE);
         }
+    }
+
+    @Test
+    void shouldRaiseUnavailable_whenStorageRejectsCredentials() throws Exception {
+        String key = uploaded();
+        PhotoStorageProperties valid = properties(S3TestServer.endpoint(), bucket);
+        PhotoStorageProperties wrongSecret =
+                new PhotoStorageProperties(
+                        true,
+                        valid.endpoint(),
+                        valid.bucket(),
+                        valid.region(),
+                        valid.pathStyle(),
+                        valid.chunkedEncoding(),
+                        valid.checksumValidation(),
+                        valid.accessKey(),
+                        "wrong-secret-key-0123456789",
+                        null,
+                        null,
+                        null);
+        try (S3PhotoStorage rejected = S3PhotoStorage.create(wrongSecret, Clock.systemUTC())) {
+            assertThatThrownBy(() -> rejected.head(key))
+                    .isInstanceOf(PhotoStorageUnavailableException.class);
+            assertThatThrownBy(() -> rejected.delete(key))
+                    .isInstanceOf(PhotoStorageUnavailableException.class);
+        }
+        assertThat(storage.head(key)).contains(new StoredObject(BODY.length, WEBP));
     }
 
     @Test
