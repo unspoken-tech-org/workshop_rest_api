@@ -4,10 +4,12 @@ import com.tproject.workshop.dto.photo.PhotoUploadIntentRequest;
 import com.tproject.workshop.dto.photo.PhotoUploadIntentResponse;
 import com.tproject.workshop.dto.photo.ServiceOrderPhotoResponse;
 import com.tproject.workshop.enums.PhotoStatus;
+import com.tproject.workshop.enums.ServiceOrderHistoryFieldEnum;
 import com.tproject.workshop.enums.ServiceOrderStatusEnum;
 import com.tproject.workshop.exception.NotFoundException;
 import com.tproject.workshop.exception.ServiceOrderConflictException;
 import com.tproject.workshop.exception.ServiceOrderPhotoException;
+import com.tproject.workshop.model.ServiceOrderHistory;
 import com.tproject.workshop.model.ServiceOrderPhoto;
 import com.tproject.workshop.model.Technician;
 import com.tproject.workshop.repository.ServiceOrderPhotoRepository;
@@ -222,5 +224,45 @@ public class ServiceOrderPhotoService {
     // timestamptz keeps microseconds; truncating keeps the returned value equal to the stored one.
     private Instant now() {
         return Instant.now(clock).truncatedTo(ChronoUnit.MICROS);
+    }
+
+    /**
+     * Deletes a photo under the order lock: both storage objects first (already missing counts as
+     * deleted), then the row. A confirmed photo needs its author and writes {@code photo_deleted}
+     * to the order history in the same transaction; a pending one (cancelled upload) writes none. A
+     * storage failure answers 502 and keeps the row, so a retry finishes the job. The history row
+     * is inserted directly, without loading the order, so its version is not bumped.
+     */
+    public void delete(int orderId, long photoId, Integer technicianId) {
+        lockOrder(orderId);
+        ServiceOrderPhoto photo = findPhoto(orderId, photoId);
+        boolean confirmed = photo.getStatus() == PhotoStatus.CONFIRMED;
+        Technician author = null;
+        if (confirmed) {
+            if (technicianId == null) {
+                throw ServiceOrderPhotoException.technicianRequired();
+            }
+            author =
+                    technicianRepository
+                            .findById(technicianId)
+                            .orElseThrow(() ->
+                                    ServiceOrderPhotoException.technicianNotFound(technicianId));
+        }
+
+        photoStorage.delete(photo.getStorageKey());
+        photoStorage.delete(photo.getThumbnailKey());
+
+        photoRepository.delete(photo);
+        if (confirmed) {
+            ServiceOrderHistory history =
+                    new ServiceOrderHistory(
+                            ServiceOrderHistoryFieldEnum.PHOTO_DELETED.getField(),
+                            photo.getCategory().name(),
+                            photo.getPhotoUuid().toString(),
+                            serviceOrderRepository.getReferenceById(orderId));
+            history.setTechnician(author);
+            entityManager.persist(history);
+        }
+        entityManager.flush();
     }
 }

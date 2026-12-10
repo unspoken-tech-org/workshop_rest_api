@@ -37,4 +37,11 @@ public class ServiceOrderPhotoException extends DomainException {
                 ErrorCode.VALIDATION_ERROR,
                 String.format("O técnico %d não foi encontrado", technicianId));
     }
+
+    /** HTTP 400 {@code erro.validacao}: deleting a confirmed photo needs its author. */
+    public static ServiceOrderPhotoException technicianRequired() {
+        return new ServiceOrderPhotoException(
+                ErrorCode.VALIDATION_ERROR,
+                "Informe o técnico (technicianId) para excluir uma foto confirmada");
+    }
 }
