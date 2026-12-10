@@ -23,4 +23,9 @@ public class ServiceOrderPhotoControllerImpl implements ServiceOrderPhotoControl
     public ServiceOrderPhotoResponse confirm(int id, long photoId) {
         return service.confirm(id, photoId);
     }
+
+    @Override
+    public void delete(int id, long photoId, Integer technicianId) {
+        service.delete(id, photoId, technicianId);
+    }
 }
