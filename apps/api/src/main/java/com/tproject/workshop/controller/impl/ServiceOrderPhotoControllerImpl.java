@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class ServiceOrderPhotoControllerImpl implements ServiceOrderPhotoController {
 
     private final ServiceOrderPhotoService service;
+    private final ServiceOrderPhotoQueryService queryService;
 
     @Override
     public PhotoUploadIntentResponse createUploadIntent(int id, PhotoUploadIntentRequest request) {
@@ -28,7 +29,10 @@ public class ServiceOrderPhotoControllerImpl implements ServiceOrderPhotoControl
         return service.confirm(id, photoId);
     }
 
-    private final ServiceOrderPhotoQueryService queryService;
+    @Override
+    public void delete(int id, long photoId, Integer technicianId) {
+        service.delete(id, photoId, technicianId);
+    }
 
     @Override
     public ResponseEntity<ServiceOrderPhotoListResponse> list(int id, String ifNoneMatch) {

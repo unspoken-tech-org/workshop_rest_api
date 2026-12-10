@@ -10,12 +10,17 @@ import com.tproject.workshop.service.auth.JwtService;
 import com.tproject.workshop.support.fixtures.IntegrationFixtures;
 import io.restassured.path.json.JsonPath;
 import io.restassured.response.Response;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -150,6 +155,31 @@ class ServiceOrderPhotoListingIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void shouldReflectADeleteThroughTheApi_inTheListingAndTheETag() {
+        long kept = confirmedPhoto("ENTRADA");
+        long deleted = confirmedPhoto("DEFEITO");
+        Response before = list(orderId);
+        assertThat(before.jsonPath().getInt("count")).isEqualTo(2);
+        String e1 = before.header("ETag");
+
+        given().spec(getServiceAuthenticatedSpec())
+                .queryParam("technicianId", technicianId)
+                .delete(path(orderId) + "/" + deleted)
+                .then()
+                .statusCode(HttpStatus.NO_CONTENT.value());
+
+        Response after = list(orderId, e1);
+        assertThat(after.statusCode()).isEqualTo(200);
+        assertThat(after.header("ETag")).isNotEqualTo(e1);
+        JsonPath body = after.jsonPath();
+        assertThat(body.getInt("count")).isEqualTo(1);
+        assertThat(body.getList("items.id", Long.class)).containsExactly(kept);
+        assertThat(body.getString("deletions[0].category")).isEqualTo("DEFEITO");
+        assertThat(body.getInt("deletions[0].technician.id")).isEqualTo(technicianId);
+        assertThat(body.getString("deletions[0].deletedAt")).endsWith("Z");
+    }
+
+    @Test
     void shouldReturn404_whenOrderDoesNotExist() {
         list(orderId + 1000).then().statusCode(HttpStatus.NOT_FOUND.value());
     }
@@ -192,6 +222,53 @@ class ServiceOrderPhotoListingIT extends AbstractIntegrationTest {
         return given().spec(getServiceAuthenticatedSpec())
                 .header("If-None-Match", ifNoneMatch)
                 .get(path(order));
+    }
+
+    /** A photo confirmed through intent, presigned uploads and confirm. */
+    private long confirmedPhoto(String category) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("category", category);
+        body.put("technicianId", technicianId);
+        body.put("contentType", "image/webp");
+        body.put("sizeBytes", 2048);
+        body.put("thumbnailSizeBytes", 256);
+        body.put("width", 1600);
+        body.put("height", 1200);
+        JsonPath intent =
+                given().spec(getServiceAuthenticatedSpec())
+                        .body(body)
+                        .post(path(orderId))
+                        .then()
+                        .statusCode(HttpStatus.CREATED.value())
+                        .extract()
+                        .jsonPath();
+        put(intent.getString("uploadUrl"), 2048);
+        put(intent.getString("thumbnailUploadUrl"), 256);
+        long photoId = intent.getLong("photoId");
+        given().spec(getServiceAuthenticatedSpec())
+                .post(path(orderId) + "/" + photoId + "/confirm")
+                .then()
+                .statusCode(200);
+        return photoId;
+    }
+
+    private static void put(String url, int size) {
+        try {
+            int status =
+                    HttpClient.newHttpClient()
+                            .send(
+                                    HttpRequest.newBuilder(URI.create(url))
+                                            .header("Content-Type", "image/webp")
+                                            .PUT(
+                                                    HttpRequest.BodyPublishers.ofByteArray(
+                                                            new byte[size]))
+                                            .build(),
+                                    HttpResponse.BodyHandlers.discarding())
+                            .statusCode();
+            assertThat(status).isEqualTo(200);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static Instant utc(LocalDateTime workshopTime) {
