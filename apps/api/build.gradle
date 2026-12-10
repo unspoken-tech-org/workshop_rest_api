@@ -108,6 +108,21 @@ tasks.withType(JavaCompile) {
     options.encoding = 'UTF-8'
 }
 
+// Usada pelo Dockerfile para deixar na camada de dependências tudo o que o bootJar
+// precisa. A tarefa `dependencies` só baixa os metadados, não os JARs.
+tasks.register('downloadBootJarDependencies') {
+    description = 'Baixa as dependências usadas pelo bootJar.'
+    def bootJarDependencies = files(
+            configurations.compileClasspath,
+            configurations.annotationProcessor,
+            // O bootJar resolve também o runtimeClasspath, para os metadados das bibliotecas.
+            configurations.runtimeClasspath
+    )
+    doLast {
+        bootJarDependencies.files
+    }
+}
+
 // Dev/test JWT keys (profiles local and test, read from the classpath by bootRun
 // and the tests) stay out of the packaged JARs; QA and PRD mount their own keys.
 tasks.named('bootJar') {

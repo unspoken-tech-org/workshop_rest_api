@@ -11,8 +11,15 @@ COPY apps/api/build.gradle apps/api/build.gradle
 COPY apps/api/gradle.lockfile apps/api/gradle.lockfile
 COPY apps/security/build.gradle apps/security/build.gradle
 
-# Garante permissão de execução no wrapper e pré-baixa dependências
-RUN chmod +x gradlew && ./gradlew :apps:api:dependencies --no-daemon || true
+# Baixa o Gradle e as dependências do bootJar. O Maven Central às vezes responde 429;
+# cada nova tentativa aproveita o que já foi baixado. Sem sucesso, o build para aqui.
+RUN chmod +x gradlew && \
+    for wait in 10 20 40 0; do \
+        ./gradlew :apps:api:downloadBootJarDependencies --no-daemon -PskipSpotless && exit 0; \
+        [ "$wait" -eq 0 ] || { echo "Download falhou; nova tentativa em ${wait}s" >&2; sleep "$wait"; }; \
+    done; \
+    echo "Não foi possível baixar as dependências após 4 tentativas" >&2; \
+    exit 1
 
 # Copia apenas o código fonte principal da API
 COPY apps/api/src/main apps/api/src/main
@@ -20,8 +27,9 @@ COPY apps/api/src/main apps/api/src/main
 # Compila o JAR executável da aplicação e separa o Boot JAR do artefato
 # `-plain`, sem acoplar a imagem a uma versão específica. A mesma versão de
 # service.version (estágio final) vai para app.version e para os logs.
+# --offline: tudo já foi baixado na camada anterior.
 ARG SERVICE_VERSION=unknown
-RUN ./gradlew :apps:api:bootJar --no-daemon -x test -PappVersion="${SERVICE_VERSION}" && \
+RUN ./gradlew :apps:api:bootJar --no-daemon --offline -PskipSpotless -x test -PappVersion="${SERVICE_VERSION}" && \
     boot_jar="$(find apps/api/build/libs -maxdepth 1 -type f -name '*.jar' ! -name '*-plain.jar' -print -quit)" && \
     test -n "$boot_jar" && cp "$boot_jar" /app/workshop.jar
 
@@ -29,8 +37,13 @@ RUN ./gradlew :apps:api:bootJar --no-daemon -x test -PappVersion="${SERVICE_VERS
 # Usa wget/sha256sum do busybox para funcionar com o builder legado e com BuildKit.
 FROM eclipse-temurin:25.0.5.1_2-jre-alpine-3.24@sha256:69c2a26e9894016e274c880fa542956d005b3755f84db765145185e87405bd89 AS otel-agent
 RUN mkdir -p /otel && \
-    wget -q -O /otel/opentelemetry-javaagent.jar \
-        https://repo1.maven.org/maven2/io/opentelemetry/javaagent/opentelemetry-javaagent/2.32.0/opentelemetry-javaagent-2.32.0.jar && \
+    for wait in 10 20 40 0; do \
+        wget -q -O /otel/opentelemetry-javaagent.jar \
+            https://repo1.maven.org/maven2/io/opentelemetry/javaagent/opentelemetry-javaagent/2.32.0/opentelemetry-javaagent-2.32.0.jar && break; \
+        [ "$wait" -ne 0 ] || exit 1; \
+        echo "Download do agente falhou; nova tentativa em ${wait}s" >&2; \
+        sleep "$wait"; \
+    done && \
     echo "f787eb6c7f3d18e69a431e108a15278d25ee37f83d68b678f621e063f3988f82  /otel/opentelemetry-javaagent.jar" | sha256sum -c - && \
     chmod 644 /otel/opentelemetry-javaagent.jar
 
