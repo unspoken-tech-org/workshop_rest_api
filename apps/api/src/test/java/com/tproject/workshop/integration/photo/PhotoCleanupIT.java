@@ -8,6 +8,7 @@ import com.tproject.workshop.integration.support.TestClock;
 import com.tproject.workshop.photo.cleanup.PhotoCleanupObservability;
 import com.tproject.workshop.photo.cleanup.PhotoCleanupService;
 import com.tproject.workshop.repository.ServiceOrderPhotoRepository;
+import com.tproject.workshop.repository.ServiceOrderRepository;
 import com.tproject.workshop.storage.PhotoStorage;
 import com.tproject.workshop.storage.PresignedDownload;
 import com.tproject.workshop.storage.PresignedUpload;
@@ -26,8 +27,12 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.AdditionalAnswers;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
+import org.springframework.dao.QueryTimeoutException;
+import org.springframework.transaction.PlatformTransactionManager;
 
 /** WORKS-110: daily photo cleanup against the real schema, with an in-memory storage. */
 class PhotoCleanupIT extends AbstractIntegrationTest {
@@ -39,6 +44,8 @@ class PhotoCleanupIT extends AbstractIntegrationTest {
 
     @Autowired private ApplicationContext context;
     @Autowired private ServiceOrderPhotoRepository photoRepository;
+    @Autowired private ServiceOrderRepository orderRepository;
+    @Autowired private PlatformTransactionManager transactionManager;
 
     private IntegrationFixtures fixtures;
     private int technicianId;
@@ -56,8 +63,15 @@ class PhotoCleanupIT extends AbstractIntegrationTest {
     }
 
     private PhotoCleanupService service(boolean storageEnabled) {
+        return service(storageEnabled, photoRepository);
+    }
+
+    private PhotoCleanupService service(
+            boolean storageEnabled, ServiceOrderPhotoRepository repository) {
         return new PhotoCleanupService(
-                photoRepository,
+                repository,
+                orderRepository,
+                transactionManager,
                 storage,
                 storageEnabled,
                 new PhotoCleanupObservability(meters),
@@ -230,6 +244,91 @@ class PhotoCleanupIT extends AbstractIntegrationTest {
 
         assertThat(exists(broken)).isFalse();
         assertThat(removed("retention")).isEqualTo(2);
+    }
+
+    /** Delegates to the real repository; tests stub single methods on top of it. */
+    private ServiceOrderPhotoRepository delegatingRepository() {
+        return Mockito.mock(
+                ServiceOrderPhotoRepository.class, AdditionalAnswers.delegatesTo(photoRepository));
+    }
+
+    @Test
+    void shouldKeepRowCountFailureAndContinueWhenRowDeleteFails() {
+        int closed = order("ENTREGUE", NOW_LOCAL.minusMonths(20));
+        long broken = photo(closed, "CONFIRMED", NOW.minus(Duration.ofDays(700)));
+        long fine = photo(closed, "CONFIRMED", NOW.minus(Duration.ofDays(700)));
+        ServiceOrderPhotoRepository repository = delegatingRepository();
+        Mockito.doThrow(new QueryTimeoutException("db timeout"))
+                .when(repository)
+                .deleteById(broken);
+
+        service(true, repository).run();
+
+        assertThat(exists(broken)).isTrue();
+        assertThat(exists(fine)).isFalse();
+        assertThat(failed("retention")).isEqualTo(1);
+        assertThat(removed("retention")).isEqualTo(1);
+    }
+
+    @Test
+    void shouldSkipPendingConfirmedAfterTheBatchRead() {
+        int open = order("EM_ANDAMENTO", null);
+        long confirmedMeanwhile = photo(open, "PENDING", NOW.minus(Duration.ofDays(2)));
+        long expired = photo(open, "PENDING", NOW.minus(Duration.ofDays(2)));
+        ServiceOrderPhotoRepository repository = delegatingRepository();
+        Mockito.doAnswer(
+                        invocation -> {
+                            Object batch =
+                                    photoRepository
+                                            .findByStatusAndCreatedAtBeforeAndIdGreaterThanOrderByIdAsc(
+                                                    invocation.getArgument(0),
+                                                    invocation.getArgument(1),
+                                                    invocation.getArgument(2),
+                                                    invocation.getArgument(3));
+                            jdbcTemplate.update(
+                                    "UPDATE service_order_photos SET status = 'CONFIRMED',"
+                                            + " confirmed_at = now() WHERE id = ?",
+                                    confirmedMeanwhile);
+                            return batch;
+                        })
+                .when(repository)
+                .findByStatusAndCreatedAtBeforeAndIdGreaterThanOrderByIdAsc(
+                        Mockito.any(), Mockito.any(), Mockito.anyLong(), Mockito.any());
+
+        service(true, repository).run();
+
+        assertThat(exists(confirmedMeanwhile)).isTrue();
+        assertThat(exists(expired)).isFalse();
+        assertThat(removed("pending_expired")).isEqualTo(1);
+        assertThat(failed("pending_expired")).isZero();
+    }
+
+    @Test
+    void shouldSkipRetentionWhenOrderIsReopenedAfterTheBatchRead() {
+        int closed = order("ENTREGUE", NOW_LOCAL.minusMonths(20));
+        long kept = photo(closed, "CONFIRMED", NOW.minus(Duration.ofDays(700)));
+        ServiceOrderPhotoRepository repository = delegatingRepository();
+        Mockito.doAnswer(
+                        invocation -> {
+                            Object batch =
+                                    photoRepository.findOfOrdersClosedBefore(
+                                            invocation.getArgument(0),
+                                            invocation.getArgument(1),
+                                            invocation.getArgument(2));
+                            jdbcTemplate.update(
+                                    "UPDATE service_orders SET device_status = 'PRONTO',"
+                                            + " closed_at = NULL WHERE id = ?",
+                                    closed);
+                            return batch;
+                        })
+                .when(repository)
+                .findOfOrdersClosedBefore(Mockito.any(), Mockito.anyLong(), Mockito.any());
+
+        service(true, repository).run();
+
+        assertThat(exists(kept)).isTrue();
+        assertThat(storage.deleted).isEmpty();
+        assertThat(removed("retention")).isZero();
     }
 
     @Test

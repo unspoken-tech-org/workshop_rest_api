@@ -1,5 +1,6 @@
 package com.tproject.workshop.photo.cleanup;
 
+import com.tproject.workshop.config.TimeConfig;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,7 +19,7 @@ public class PhotoCleanupJob {
 
     private final PhotoCleanupService service;
 
-    @Scheduled(cron = "${app.photos.cleanup.cron:0 30 3 * * *}", zone = "America/Sao_Paulo")
+    @Scheduled(cron = "${app.photos.cleanup.cron:0 30 3 * * *}", zone = TimeConfig.WORKSHOP_ZONE_ID)
     public void cleanup() {
         try {
             service.run();

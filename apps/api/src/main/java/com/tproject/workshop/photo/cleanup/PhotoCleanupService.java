@@ -2,18 +2,23 @@ package com.tproject.workshop.photo.cleanup;
 
 import com.tproject.workshop.config.TimeConfig;
 import com.tproject.workshop.enums.PhotoStatus;
+import com.tproject.workshop.enums.ServiceOrderStatusEnum;
+import com.tproject.workshop.model.ServiceOrder;
 import com.tproject.workshop.model.ServiceOrderPhoto;
 import com.tproject.workshop.photo.cleanup.PhotoCleanupObservability.Reason;
 import com.tproject.workshop.repository.ServiceOrderPhotoRepository;
+import com.tproject.workshop.repository.ServiceOrderRepository;
 import com.tproject.workshop.storage.PhotoStorage;
 import com.tproject.workshop.storage.PhotoStorageProperties;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.function.LongFunction;
+import java.util.function.Predicate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,15 +26,19 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Removes photos that are no longer needed (PRD F2 §2.5): pending uploads older than one day and
  * every photo of an order closed (ENTREGUE/DESCARTADO) longer than the retention period ago.
  *
- * <p>Objects go first, then the row: a storage failure keeps the row so the next run retries, and
- * an already missing object counts as removed. The order itself is never touched, so no history is
- * written. Work is paged by id so a large backlog never loads at once and failed rows are skipped
- * within the run instead of being fetched again.
+ * <p>Candidates are read in batches paged by id; each one is then handled in its own transaction
+ * that locks the order row ({@link ServiceOrderRepository#lockStatusById}, the same lock taken by
+ * the photo confirm) and re-checks eligibility, so a photo confirmed or an order reopened in
+ * between is skipped. Objects go first, then the row: any failure (storage or database) keeps the
+ * row, is counted and the run continues; the next run retries. An already missing object counts as
+ * removed. The order itself is never modified, so no history is written.
  */
 @Service
 public class PhotoCleanupService {
@@ -38,8 +47,17 @@ public class PhotoCleanupService {
 
     static final Duration PENDING_TTL = Duration.ofDays(1);
     static final int BATCH_SIZE = 100;
+    private static final Set<ServiceOrderStatusEnum> CLOSED =
+            Set.of(ServiceOrderStatusEnum.ENTREGUE, ServiceOrderStatusEnum.DESCARTADO);
+
+    private enum Outcome {
+        REMOVED,
+        SKIPPED
+    }
 
     private final ServiceOrderPhotoRepository repository;
+    private final ServiceOrderRepository orderRepository;
+    private final TransactionTemplate transaction;
     private final PhotoStorage storage;
     private final boolean storageEnabled;
     private final PhotoCleanupObservability observability;
@@ -49,6 +67,8 @@ public class PhotoCleanupService {
     @Autowired
     public PhotoCleanupService(
             ServiceOrderPhotoRepository repository,
+            ServiceOrderRepository orderRepository,
+            PlatformTransactionManager transactionManager,
             PhotoStorage storage,
             PhotoStorageProperties storageProperties,
             PhotoCleanupObservability observability,
@@ -56,6 +76,8 @@ public class PhotoCleanupService {
             @Value("${app.photos.retention-months:18}") int retentionMonths) {
         this(
                 repository,
+                orderRepository,
+                transactionManager,
                 storage,
                 storageProperties.enabled(),
                 observability,
@@ -65,12 +87,16 @@ public class PhotoCleanupService {
 
     public PhotoCleanupService(
             ServiceOrderPhotoRepository repository,
+            ServiceOrderRepository orderRepository,
+            PlatformTransactionManager transactionManager,
             PhotoStorage storage,
             boolean storageEnabled,
             PhotoCleanupObservability observability,
             Clock clock,
             int retentionMonths) {
         this.repository = repository;
+        this.orderRepository = orderRepository;
+        this.transaction = new TransactionTemplate(transactionManager);
         this.storage = storage;
         this.storageEnabled = storageEnabled;
         this.observability = observability;
@@ -87,37 +113,64 @@ public class PhotoCleanupService {
         Instant now = clock.instant();
         Instant pendingCutoff = now.minus(PENDING_TTL);
         // closed_at is a timestamp without zone in the workshop's local time.
-        LocalDateTime closedCutoff =
-                now.atZone(TimeConfig.WORKSHOP_ZONE).minusMonths(retentionMonths).toLocalDateTime();
-        Timestamp closedBefore = Timestamp.valueOf(closedCutoff);
+        Timestamp closedBefore =
+                Timestamp.valueOf(
+                        now.atZone(TimeConfig.WORKSHOP_ZONE)
+                                .minusMonths(retentionMonths)
+                                .toLocalDateTime());
 
         sweep(
                 Reason.PENDING_EXPIRED,
                 afterId ->
                         repository.findByStatusAndCreatedAtBeforeAndIdGreaterThanOrderByIdAsc(
-                                PhotoStatus.PENDING, pendingCutoff, afterId, firstBatch()));
+                                PhotoStatus.PENDING, pendingCutoff, afterId, firstBatch()),
+                photo ->
+                        photo.getStatus() == PhotoStatus.PENDING
+                                && photo.getCreatedAt().isBefore(pendingCutoff));
         sweep(
                 Reason.RETENTION,
-                afterId ->
-                        repository.findOfOrdersClosedBefore(closedBefore, afterId, firstBatch()));
+                afterId -> repository.findOfOrdersClosedBefore(closedBefore, afterId, firstBatch()),
+                photo -> {
+                    ServiceOrder order = photo.getServiceOrder();
+                    return CLOSED.contains(order.getDeviceStatus())
+                            && order.getClosedAt() != null
+                            && order.getClosedAt().before(closedBefore);
+                });
     }
 
     private static Pageable firstBatch() {
         return PageRequest.of(0, BATCH_SIZE);
     }
 
-    private void sweep(Reason reason, LongFunction<List<ServiceOrderPhoto>> nextBatch) {
+    private void sweep(
+            Reason reason,
+            LongFunction<List<ServiceOrderPhoto>> nextBatch,
+            Predicate<ServiceOrderPhoto> stillEligible) {
         int removed = 0;
         int failed = 0;
         long afterId = 0;
         List<ServiceOrderPhoto> batch;
         do {
             batch = nextBatch.apply(afterId);
-            for (ServiceOrderPhoto photo : batch) {
-                afterId = photo.getId();
-                if (remove(photo, reason)) {
-                    removed++;
-                } else {
+            for (ServiceOrderPhoto candidate : batch) {
+                long photoId = candidate.getId();
+                int orderId = candidate.getServiceOrder().getId();
+                afterId = photoId;
+                try {
+                    Outcome outcome =
+                            transaction.execute(
+                                    status -> remove(photoId, orderId, reason, stillEligible));
+                    if (outcome == Outcome.REMOVED) {
+                        observability.removed(reason);
+                        removed++;
+                    }
+                } catch (RuntimeException e) {
+                    LOG.warn(
+                            "Photo cleanup ({}): failed for photo id={} ({}); row kept",
+                            reason.value(),
+                            photoId,
+                            e.getClass().getSimpleName());
+                    observability.failed(reason);
                     failed++;
                 }
             }
@@ -127,21 +180,19 @@ public class PhotoCleanupService {
         }
     }
 
-    private boolean remove(ServiceOrderPhoto photo, Reason reason) {
-        try {
-            storage.delete(photo.getStorageKey());
-            storage.delete(photo.getThumbnailKey());
-        } catch (RuntimeException e) {
-            LOG.warn(
-                    "Photo cleanup ({}): storage failed for photo id={} ({}); row kept",
-                    reason.value(),
-                    photo.getId(),
-                    e.getClass().getSimpleName());
-            observability.failed(reason);
-            return false;
+    /** Runs inside the per-photo transaction, holding the order lock. */
+    private Outcome remove(
+            long photoId, int orderId, Reason reason, Predicate<ServiceOrderPhoto> stillEligible) {
+        orderRepository.lockStatusById(orderId);
+        Optional<ServiceOrderPhoto> current = repository.findById(photoId);
+        if (current.isEmpty() || !stillEligible.test(current.get())) {
+            LOG.debug("Photo cleanup ({}): photo id={} skipped", reason.value(), photoId);
+            return Outcome.SKIPPED;
         }
-        repository.deleteById(photo.getId());
-        observability.removed(reason);
-        return true;
+        ServiceOrderPhoto photo = current.get();
+        storage.delete(photo.getStorageKey());
+        storage.delete(photo.getThumbnailKey());
+        repository.deleteById(photoId);
+        return Outcome.REMOVED;
     }
 }
