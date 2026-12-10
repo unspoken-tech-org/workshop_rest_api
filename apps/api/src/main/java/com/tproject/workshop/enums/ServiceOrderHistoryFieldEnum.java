@@ -13,7 +13,9 @@ public enum ServiceOrderHistoryFieldEnum {
     WARRANTY_NOTE("warranty_note"),
     BUDGET_FEE("budget_fee"),
     SERVICE_VALUE("service_value"),
-    ORIGIN_ORDER("origin_order");
+    ORIGIN_ORDER("origin_order"),
+    /** A photo was removed: {@code old_value} = photo category, {@code new_value} = photo UUID. */
+    PHOTO_DELETED("photo_deleted");
 
     private final String field;
 

@@ -58,7 +58,7 @@ class FlywayMigrationIT extends AbstractIntegrationTest {
 
         configureFlyway(previousVersion.getVersion()).migrate();
 
-        seedBaselineRowsInIsolatedSchema();
+        seedPostContractionRowsInIsolatedSchema();
 
         MigrateResult upgradeResult =
                 configureFlyway(MigrationVersion.LATEST.getVersion()).migrate();
@@ -93,6 +93,13 @@ class FlywayMigrationIT extends AbstractIntegrationTest {
         assertThat(deviceCount).isEqualTo(1);
         assertThat(paymentCount).isEqualTo(1);
         assertThat(apiKeyName).isEqualTo("legacy_client");
+        assertThat(
+                        jdbcTemplate.queryForList(
+                                "SELECT id_technician FROM "
+                                        + TEST_SCHEMA
+                                        + ".service_order_history",
+                                Integer.class))
+                .containsExactly((Integer) null);
     }
 
     @Test
@@ -439,7 +446,7 @@ class FlywayMigrationIT extends AbstractIntegrationTest {
         String openWithDepartureBefore = orderSnapshot("devices", openWithDepartureId);
         long sequenceBefore = sequenceLastValue("devices_id_seq");
 
-        MigrateResult result = configureFlyway(MigrationVersion.LATEST.getVersion()).migrate();
+        MigrateResult result = configureFlyway("26").migrate();
         assertThat(result.targetSchemaVersion).isEqualTo("26");
 
         assertThat(ids("service_orders")).isEqualTo(orderIdsBefore).hasSize(3);
@@ -797,6 +804,40 @@ class FlywayMigrationIT extends AbstractIntegrationTest {
                         + TEST_SCHEMA
                         + ".payments (id, id_device, payment_date, payment_type, payment_value, category) "
                         + "VALUES (1, 1, CURRENT_TIMESTAMP, 'pix', 150.00, 'servicos')");
+        jdbcTemplate.update(
+                "INSERT INTO "
+                        + TEST_SCHEMA
+                        + ".api_keys (id, key_value, client_name, user_identifier, platform, role, description, active, created_at) "
+                        + "VALUES (1, 'hash_legacy_key', 'legacy_client', 'legacy_user', 'MOBILE', 'ADMIN', 'Legacy key', true, CURRENT_TIMESTAMP)");
+    }
+
+    /** Baseline rows on the post-contraction schema (V26+): service order, payment, history. */
+    private void seedPostContractionRowsInIsolatedSchema() {
+        seedCatalogRowsInIsolatedSchema();
+        jdbcTemplate.update(
+                "INSERT INTO "
+                        + TEST_SCHEMA
+                        + ".customer_devices (id, id_customer, id_brand_model_type, color_ids)"
+                        + " VALUES (1, 1, 1, '{1}')");
+        jdbcTemplate.update(
+                "INSERT INTO "
+                        + TEST_SCHEMA
+                        + ".service_orders (id, id_customer_device, device_status, entry_date,"
+                        + " problem, budget_fee, budget_fee_collected, has_urgency, is_revision)"
+                        + " OVERRIDING SYSTEM VALUE"
+                        + " VALUES (1, 1, 'NOVO', CURRENT_TIMESTAMP, 'Tela trincada', 0.00, false,"
+                        + " false, false)");
+        jdbcTemplate.update(
+                "INSERT INTO "
+                        + TEST_SCHEMA
+                        + ".payments (id, id_service_order, payment_date, payment_type,"
+                        + " payment_value, category)"
+                        + " VALUES (1, 1, CURRENT_TIMESTAMP, 'pix', 150.00, 'servicos')");
+        jdbcTemplate.update(
+                "INSERT INTO "
+                        + TEST_SCHEMA
+                        + ".service_order_history (id_service_order, field_name, old_value,"
+                        + " new_value) VALUES (1, 'device_status', '', 'NOVO')");
         jdbcTemplate.update(
                 "INSERT INTO "
                         + TEST_SCHEMA
