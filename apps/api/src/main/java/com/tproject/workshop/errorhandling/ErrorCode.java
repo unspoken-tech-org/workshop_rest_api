@@ -57,6 +57,10 @@ public enum ErrorCode {
             "Idempotency-Key Reutilizada"),
     IDEMPOTENCY_REQUEST_IN_PROGRESS(
             "idempotency.request.in.progress", HttpStatus.CONFLICT, "Requisição em Processamento"),
+    PHOTO_STORAGE_UNAVAILABLE(
+            "photo-storage.unavailable",
+            HttpStatus.BAD_GATEWAY,
+            "Armazenamento de Fotos Indisponível"),
     PAYLOAD_TOO_LARGE("payload.too.large", HttpStatus.PAYLOAD_TOO_LARGE, "Payload muito grande"),
     DATABASE_ERROR("database.error", HttpStatus.INTERNAL_SERVER_ERROR, "Erro de Banco de Dados"),
     INTERNAL_SERVER_ERROR(
