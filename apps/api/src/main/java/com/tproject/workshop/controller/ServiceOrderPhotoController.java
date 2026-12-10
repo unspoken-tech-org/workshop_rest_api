@@ -78,7 +78,8 @@ public interface ServiceOrderPhotoController {
             description =
                     "Checks that both files exist in the storage with the declared size and content"
                             + " type and confirms the photo. Confirming again answers the same"
-                            + " item. A pending photo older than 10 minutes re-checks the limit."
+                            + " item. A pending photo older than 10 minutes re-checks the limit;"
+                            + " the upload check (422) runs before the limit check (409)."
                             + " Uploads started before the order was closed can still be"
                             + " confirmed.")
     @ApiGlobalResponses

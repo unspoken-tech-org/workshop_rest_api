@@ -17,6 +17,7 @@ import com.tproject.workshop.storage.PhotoKeys;
 import com.tproject.workshop.storage.PhotoStorage;
 import com.tproject.workshop.storage.PresignedUpload;
 import com.tproject.workshop.storage.StoredObject;
+import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -56,6 +57,7 @@ public class ServiceOrderPhotoService {
     private final ServiceOrderPhotoItemMapper itemMapper;
     private final PhotoStorage photoStorage;
     private final Clock clock;
+    private final EntityManager entityManager;
 
     /**
      * Creates a pending photo and signs its two uploads. A storage failure rolls the row back (HTTP
@@ -112,34 +114,41 @@ public class ServiceOrderPhotoService {
     /**
      * Confirms a pending photo after checking that both objects exist with the declared size and
      * content type (otherwise HTTP 422 and the photo stays pending). Confirming again answers the
-     * same item. A pending photo that no longer counts against the limit re-checks it. Closing the
-     * order does not block the confirmation of an upload started before.
+     * same item. A pending photo that no longer counts against the limit re-checks it (after the
+     * upload check, so 422 wins over 409). The photo is re-read under the order lock: deleted
+     * meanwhile answers 404, confirmed meanwhile answers the same item. Closing the order does not
+     * block the confirmation of an upload started before.
      */
     public ServiceOrderPhotoResponse confirm(int orderId, long photoId) {
-        ServiceOrderPhoto photo =
-                photoRepository
-                        .findByIdAndServiceOrderId(photoId, orderId)
-                        .orElseThrow(() -> NotFoundException.ofFeminine("Foto", photoId));
-        if (photo.getStatus() == PhotoStatus.CONFIRMED) {
-            return item(orderId, photo);
+        ServiceOrderPhoto checked = findPhoto(orderId, photoId);
+        if (checked.getStatus() == PhotoStatus.CONFIRMED) {
+            return item(orderId, checked);
         }
 
         // Storage round trips stay outside the order lock.
         boolean uploaded =
                 matches(
-                                photoStorage.head(photo.getStorageKey()),
-                                photo.getSizeBytes(),
-                                photo.getContentType())
+                                photoStorage.head(checked.getStorageKey()),
+                                checked.getSizeBytes(),
+                                checked.getContentType())
                         && matches(
-                                photoStorage.head(photo.getThumbnailKey()),
-                                photo.getThumbnailSizeBytes(),
-                                photo.getContentType());
+                                photoStorage.head(checked.getThumbnailKey()),
+                                checked.getThumbnailSizeBytes(),
+                                checked.getContentType());
         if (!uploaded) {
             throw ServiceOrderPhotoException.uploadInvalid(photoId);
         }
 
         lockOrder(orderId);
+        // Re-read under the lock: a concurrent confirm or the cleanup job (which takes the same
+        // lock) may have changed or deleted the photo since the first read.
+        entityManager.detach(checked);
+        ServiceOrderPhoto photo = findPhoto(orderId, photoId);
+        if (photo.getStatus() == PhotoStatus.CONFIRMED) {
+            return item(orderId, photo);
+        }
         Instant now = now();
+        // An expired pending is not part of the count, so the re-check excludes this photo.
         if (!counts(photo, now)) {
             requireBelowLimit(orderId, now);
         }
@@ -147,6 +156,12 @@ public class ServiceOrderPhotoService {
         photo.setConfirmedAt(now);
         photoRepository.flush();
         return item(orderId, photo);
+    }
+
+    private ServiceOrderPhoto findPhoto(int orderId, long photoId) {
+        return photoRepository
+                .findByIdAndServiceOrderId(photoId, orderId)
+                .orElseThrow(() -> NotFoundException.ofFeminine("Foto", photoId));
     }
 
     private ServiceOrderPhotoResponse item(int orderId, ServiceOrderPhoto photo) {

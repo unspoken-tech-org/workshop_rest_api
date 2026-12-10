@@ -24,9 +24,6 @@ public interface ServiceOrderPhotoRepository extends JpaRepository<ServiceOrderP
             @Param("serviceOrderId") Integer serviceOrderId,
             @Param("pendingCreatedAfter") Instant pendingCreatedAfter);
 
-    List<ServiceOrderPhoto> findByServiceOrderIdAndStatusOrderByCreatedAtAsc(
-            Integer serviceOrderId, PhotoStatus status);
-
     /** Photos of the order with the status, ordered as the per-category numbering expects. */
     List<ServiceOrderPhoto> findByServiceOrderIdAndStatusOrderByCreatedAtAscIdAsc(
             Integer serviceOrderId, PhotoStatus status);

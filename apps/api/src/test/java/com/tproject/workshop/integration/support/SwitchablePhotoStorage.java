@@ -11,6 +11,7 @@ import com.tproject.workshop.storage.StoredObject;
 import java.time.Clock;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * {@link PhotoStorage} of the single integration-test context (registered by {@link
@@ -23,6 +24,8 @@ public class SwitchablePhotoStorage implements PhotoStorage {
     private final PhotoStorage configured;
     private final Clock clock;
     private volatile PhotoStorage delegate;
+    private final AtomicReference<String> hookKey = new AtomicReference<>();
+    private volatile Runnable hook;
 
     SwitchablePhotoStorage(PhotoStorage configured, Clock clock) {
         this.configured = configured;
@@ -58,8 +61,19 @@ public class SwitchablePhotoStorage implements PhotoStorage {
         switchTo(new UnavailablePhotoStorage());
     }
 
-    /** Back to the storage the application configured. */
+    /**
+     * Runs {@code action} once, right after the next {@link #head(String)} of {@code key} returns
+     * (e.g. to change the database between the storage check and the order lock).
+     */
+    public void afterHead(String key, Runnable action) {
+        hook = action;
+        hookKey.set(key);
+    }
+
+    /** Back to the storage the application configured, without hooks. */
     public void reset() {
+        hookKey.set(null);
+        hook = null;
         switchTo(configured);
     }
 
@@ -87,7 +101,15 @@ public class SwitchablePhotoStorage implements PhotoStorage {
 
     @Override
     public Optional<StoredObject> head(String key) {
-        return delegate.head(key);
+        Optional<StoredObject> stored = delegate.head(key);
+        String expected = hookKey.get();
+        // compareAndSet compares references: pass the stored instance, not the argument.
+        if (key.equals(expected) && hookKey.compareAndSet(expected, null)) {
+            Runnable action = hook;
+            hook = null;
+            action.run();
+        }
+        return stored;
     }
 
     @Override

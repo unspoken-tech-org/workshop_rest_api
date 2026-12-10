@@ -29,6 +29,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -38,6 +39,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpStatus;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * {@code POST /v1/service-orders/{id}/photos} (upload intent) and {@code .../{photoId}/confirm}
@@ -52,6 +55,7 @@ class ServiceOrderPhotoControllerIT extends AbstractIntegrationTest {
     @Autowired private ApplicationContext context;
     @Autowired private SwitchablePhotoStorage photoStorage;
     @Autowired private JwtService jwtService;
+    @Autowired private PlatformTransactionManager transactionManager;
 
     private IntegrationFixtures fixtures;
     private long adminKeyId;
@@ -214,6 +218,39 @@ class ServiceOrderPhotoControllerIT extends AbstractIntegrationTest {
 
             assertThat(problem.getString("code")).isEqualTo("photo-storage.unavailable");
             assertThat(countPhotos()).isZero();
+        }
+
+        @Test
+        void shouldWaitForTheOrderLockAndRecount_whenAnotherWriterHoldsIt() {
+            for (int i = 0; i < 7; i++) {
+                insertPhoto("CONFIRMED", Instant.now().minusSeconds(60));
+            }
+            RequestSpecification spec = getServiceAuthenticatedSpec();
+            ExecutorService pool = Executors.newSingleThreadExecutor();
+            try {
+                CompletableFuture<Integer> call =
+                        withOrderLocked(() -> {
+                            CompletableFuture<Integer> pending =
+                                    CompletableFuture.supplyAsync(
+                                            () ->
+                                                    given().spec(spec)
+                                                            .body(body())
+                                                            .post(path(orderId))
+                                                            .statusCode(),
+                                            pool);
+                            awaitLockWaiters(1);
+                            assertThat(pending).isNotDone();
+                            // The lock holder takes the last slot before releasing the order.
+                            insertPhoto("CONFIRMED", Instant.now().minusSeconds(30));
+                            return pending;
+                        });
+
+                assertThat(call.orTimeout(60, TimeUnit.SECONDS).join())
+                        .isEqualTo(HttpStatus.CONFLICT.value());
+                assertThat(countPhotos()).isEqualTo(8);
+            } finally {
+                pool.shutdownNow();
+            }
         }
 
         @Test
@@ -444,6 +481,83 @@ class ServiceOrderPhotoControllerIT extends AbstractIntegrationTest {
         }
 
         @Test
+        void shouldConfirmOnceAndAnswerTheSameItem_whenTwoConfirmsOfAnExpiredPendingRace() {
+            long photoId = uploadedPhoto("DEFEITO");
+            for (int i = 0; i < 7; i++) {
+                insertPhoto("CONFIRMED", Instant.now().minusSeconds(60));
+            }
+            jdbcTemplate.update(
+                    "UPDATE service_order_photos SET created_at = ? WHERE id = ?",
+                    Timestamp.from(Instant.now().minus(Duration.ofMinutes(11))),
+                    photoId);
+            RequestSpecification spec = getServiceAuthenticatedSpec();
+            ExecutorService pool = Executors.newFixedThreadPool(2);
+            try {
+                // Both pass the storage check and wait on the order lock; the second one to get
+                // it must see the photo already confirmed instead of re-counting it (8 -> 409).
+                List<CompletableFuture<Response>> calls =
+                        withOrderLocked(() -> {
+                            List<CompletableFuture<Response>> pending = new ArrayList<>();
+                            for (int i = 0; i < 2; i++) {
+                                pending.add(
+                                        CompletableFuture.supplyAsync(
+                                                () ->
+                                                        given().spec(spec)
+                                                                .post(
+                                                                        path(orderId)
+                                                                                + "/"
+                                                                                + photoId
+                                                                                + "/confirm"),
+                                                pool));
+                            }
+                            awaitLockWaiters(2);
+                            return pending;
+                        });
+
+                List<Response> responses =
+                        calls.stream()
+                                .map(call -> call.orTimeout(60, TimeUnit.SECONDS).join())
+                                .toList();
+                assertThat(responses)
+                        .extracting(Response::statusCode)
+                        .containsExactly(HttpStatus.OK.value(), HttpStatus.OK.value());
+                assertThat(responses)
+                        .extracting(response -> response.jsonPath().getLong("id"))
+                        .containsExactly(photoId, photoId);
+                assertThat(responses.get(1).jsonPath().getString("createdAt"))
+                        .isEqualTo(responses.get(0).jsonPath().getString("createdAt"));
+                assertThat(status(photoId)).isEqualTo("CONFIRMED");
+            } finally {
+                pool.shutdownNow();
+            }
+        }
+
+        @Test
+        void shouldReturn404_whenPhotoIsDeletedBetweenTheStorageCheckAndTheLock() {
+            long photoId = uploadedPhoto("DEFEITO");
+            String thumbnailKey =
+                    jdbcTemplate.queryForObject(
+                            "SELECT thumbnail_key FROM service_order_photos WHERE id = ?",
+                            String.class,
+                            photoId);
+            // As the cleanup job would: another connection deletes the row after the last HEAD.
+            photoStorage.afterHead(
+                    thumbnailKey,
+                    () ->
+                            CompletableFuture.runAsync(() ->
+                                            jdbcTemplate.update(
+                                                    "DELETE FROM service_order_photos"
+                                                            + " WHERE id = ?",
+                                                    photoId))
+                                    .join());
+
+            JsonPath problem = confirm(orderId, photoId, HttpStatus.NOT_FOUND);
+
+            assertThat(problem.getString("code")).isEqualTo("entity.not.found.for.request");
+            assertThat(countPhotos()).isZero();
+        }
+
+        @Test
         void shouldReturn404_whenPhotoBelongsToAnotherOrder() {
             long photoId = uploadedPhoto("DEFEITO");
             int otherOrder = order("NOVO");
@@ -651,6 +765,48 @@ class ServiceOrderPhotoControllerIT extends AbstractIntegrationTest {
     private String storageKey(long photoId) {
         return jdbcTemplate.queryForObject(
                 "SELECT storage_key FROM service_order_photos WHERE id = ?", String.class, photoId);
+    }
+
+    /**
+     * Holds {@code SELECT ... FOR UPDATE} on the order in a separate transaction while {@code
+     * whileLocked} runs; the lock is released (commit) when it returns.
+     */
+    private <T> T withOrderLocked(Supplier<T> whileLocked) {
+        return new TransactionTemplate(transactionManager)
+                .execute(status -> {
+                    jdbcTemplate.queryForObject(
+                            "SELECT id FROM service_orders WHERE id = ? FOR UPDATE",
+                            Integer.class,
+                            orderId);
+                    return whileLocked.get();
+                });
+    }
+
+    /** Waits until {@code expected} sessions are blocked on a row lock. */
+    private void awaitLockWaiters(int expected) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+        while (lockWaiters() < expected) {
+            assertThat(System.nanoTime())
+                    .as("sessions waiting on the order lock")
+                    .isLessThan(deadline);
+            try {
+                Thread.sleep(50);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(e);
+            }
+        }
+    }
+
+    // Read on another connection: pg_stat_activity is a snapshot per transaction.
+    private int lockWaiters() {
+        return CompletableFuture.supplyAsync(() ->
+                        jdbcTemplate.queryForObject(
+                                "SELECT COUNT(*) FROM pg_stat_activity"
+                                        + " WHERE datname = current_database()"
+                                        + " AND wait_event_type = 'Lock'",
+                                Integer.class))
+                .join();
     }
 
     private static void await(CountDownLatch latch) {
