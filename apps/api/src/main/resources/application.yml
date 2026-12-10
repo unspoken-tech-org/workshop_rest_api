@@ -9,6 +9,11 @@ app:
   # é só ambiente + restart. access-key/secret-key são segredos: em QA/PRD chegam como
   # arquivos em /run/secrets/ (configtree), nunca por variável de ambiente.
   photos:
+    # Limpeza diária (PhotoCleanupJob): pendentes com mais de 1 dia e fotos de OS encerradas
+    # (ENTREGUE/DESCARTADO) há mais de retention-months. Cron no fuso da oficina.
+    retention-months: ${APP_PHOTOS_RETENTION_MONTHS:18}
+    cleanup:
+      cron: ${APP_PHOTOS_CLEANUP_CRON:0 30 3 * * *}
     storage:
       enabled: ${APP_PHOTOS_STORAGE_ENABLED:false}
       endpoint: ${APP_PHOTOS_STORAGE_ENDPOINT:}
