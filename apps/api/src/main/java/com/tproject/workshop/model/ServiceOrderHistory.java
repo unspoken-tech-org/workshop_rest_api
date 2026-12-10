@@ -51,6 +51,12 @@ public class ServiceOrderHistory {
     @ToString.Exclude
     private ServiceOrder device;
 
+    /** Author of the change; {@code null} for legacy rows and changes without a known author. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "id_technician")
+    @ToString.Exclude
+    private Technician technician;
+
     @UpdateTimestamp
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
