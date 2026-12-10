@@ -39,7 +39,6 @@ done
 LOCAL_IMAGE_NAME="${LOCAL_IMAGE_NAME:-workshop/caddy-gateway}"
 COMPOSE_FILE="${COMPOSE_FILE:-docker-compose-gateway.yml}"
 OVERRIDE_FILE="${COMPOSE_FILE%.yml}.override.yml"
-PREVIOUS_OVERRIDE="${OVERRIDE_FILE}.previous"
 
 # Backup the CURRENT image before pulling the new one
 # (rollback.sh restores :backup, ensuring a safe fallback)
@@ -60,11 +59,7 @@ docker tag "${IMAGE_REF}" "${REGISTRY}/${IMAGE_NAME}:${IMAGE_TAG}"
 docker tag "${REGISTRY}/${IMAGE_NAME}:${IMAGE_TAG}" "${LOCAL_IMAGE_NAME}:latest"
 
 # Override file: expose the real tag in docker ps
-# Snapshot the current override before overwriting (rollback-gateway.sh restores the snapshot)
-if [ -f "${OVERRIDE_FILE}" ]; then
-  cp "${OVERRIDE_FILE}" "${PREVIOUS_OVERRIDE}"
-fi
-
+# (rollback.sh removes it and runs the backup image)
 cat > "${OVERRIDE_FILE}" <<EOF
 services:
   caddy-gateway:
