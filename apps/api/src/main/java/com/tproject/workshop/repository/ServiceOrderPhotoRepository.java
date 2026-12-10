@@ -27,6 +27,10 @@ public interface ServiceOrderPhotoRepository extends JpaRepository<ServiceOrderP
     List<ServiceOrderPhoto> findByServiceOrderIdAndStatusOrderByCreatedAtAsc(
             Integer serviceOrderId, PhotoStatus status);
 
+    /** Photos of the order with the status, ordered as the per-category numbering expects. */
+    List<ServiceOrderPhoto> findByServiceOrderIdAndStatusOrderByCreatedAtAscIdAsc(
+            Integer serviceOrderId, PhotoStatus status);
+
     List<ServiceOrderPhoto> findByStatusAndCreatedAtBefore(
             PhotoStatus status, Instant createdBefore);
 

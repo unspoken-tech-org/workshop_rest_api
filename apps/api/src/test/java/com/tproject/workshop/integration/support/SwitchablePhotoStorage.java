@@ -1,0 +1,125 @@
+package com.tproject.workshop.integration.support;
+
+import com.tproject.workshop.exception.PhotoStorageUnavailableException;
+import com.tproject.workshop.storage.ChecksumMode;
+import com.tproject.workshop.storage.PhotoStorage;
+import com.tproject.workshop.storage.PhotoStorageProperties;
+import com.tproject.workshop.storage.PresignedDownload;
+import com.tproject.workshop.storage.PresignedUpload;
+import com.tproject.workshop.storage.S3PhotoStorage;
+import com.tproject.workshop.storage.StoredObject;
+import java.time.Clock;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * {@link PhotoStorage} of the single integration-test context (registered by {@link
+ * PhotoStorageTestConfig}). By default it delegates to the storage the application configured
+ * (disabled in tests); a test switches it to a real S3 server ({@link S3TestServer}) or to a broken
+ * storage, and {@link DatabaseCleanerTestExecutionListener} switches it back before every test.
+ */
+public class SwitchablePhotoStorage implements PhotoStorage {
+
+    private final PhotoStorage configured;
+    private final Clock clock;
+    private volatile PhotoStorage delegate;
+
+    SwitchablePhotoStorage(PhotoStorage configured, Clock clock) {
+        this.configured = configured;
+        this.clock = clock;
+        this.delegate = configured;
+    }
+
+    /** Uses a fresh bucket on the S3 test server and returns its name. */
+    public String useS3() {
+        String bucket = "photos-api-" + UUID.randomUUID().toString().substring(0, 12);
+        S3TestServer.createBucket(bucket);
+        switchTo(
+                S3PhotoStorage.create(
+                        new PhotoStorageProperties(
+                                true,
+                                S3TestServer.endpoint(),
+                                bucket,
+                                S3TestServer.REGION,
+                                true,
+                                false,
+                                ChecksumMode.WHEN_REQUIRED,
+                                S3TestServer.ACCESS_KEY,
+                                S3TestServer.SECRET_KEY,
+                                null,
+                                null,
+                                null),
+                        clock));
+        return bucket;
+    }
+
+    /** Every operation fails as an unreachable storage does. */
+    public void useUnavailable() {
+        switchTo(new UnavailablePhotoStorage());
+    }
+
+    /** Back to the storage the application configured. */
+    public void reset() {
+        switchTo(configured);
+    }
+
+    private synchronized void switchTo(PhotoStorage next) {
+        PhotoStorage previous = delegate;
+        delegate = next;
+        if (previous != configured && previous instanceof AutoCloseable closeable) {
+            try {
+                closeable.close();
+            } catch (Exception e) {
+                throw new IllegalStateException("Could not close the previous photo storage", e);
+            }
+        }
+    }
+
+    @Override
+    public PresignedUpload presignPut(String key, String contentType, long contentLength) {
+        return delegate.presignPut(key, contentType, contentLength);
+    }
+
+    @Override
+    public PresignedDownload presignGet(String key, Optional<String> contentDisposition) {
+        return delegate.presignGet(key, contentDisposition);
+    }
+
+    @Override
+    public Optional<StoredObject> head(String key) {
+        return delegate.head(key);
+    }
+
+    @Override
+    public void delete(String key) {
+        delegate.delete(key);
+    }
+
+    private static final class UnavailablePhotoStorage implements PhotoStorage {
+
+        private static PhotoStorageUnavailableException failure(String operation) {
+            return PhotoStorageUnavailableException.failed(
+                    operation, new IllegalStateException("storage down (test)"));
+        }
+
+        @Override
+        public PresignedUpload presignPut(String key, String contentType, long contentLength) {
+            throw failure("presign");
+        }
+
+        @Override
+        public PresignedDownload presignGet(String key, Optional<String> contentDisposition) {
+            throw failure("presign");
+        }
+
+        @Override
+        public Optional<StoredObject> head(String key) {
+            throw failure("head");
+        }
+
+        @Override
+        public void delete(String key) {
+            throw failure("delete");
+        }
+    }
+}

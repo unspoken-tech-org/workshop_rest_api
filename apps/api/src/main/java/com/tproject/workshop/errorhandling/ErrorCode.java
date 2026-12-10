@@ -57,6 +57,12 @@ public enum ErrorCode {
             "Idempotency-Key Reutilizada"),
     IDEMPOTENCY_REQUEST_IN_PROGRESS(
             "idempotency.request.in.progress", HttpStatus.CONFLICT, "Requisição em Processamento"),
+    PHOTO_LIMIT_REACHED(
+            "service-order.photo-limit-reached", HttpStatus.CONFLICT, "Limite de Fotos Atingido"),
+    PHOTO_UPLOAD_INVALID(
+            "service-order.photo-upload-invalid",
+            HttpStatus.UNPROCESSABLE_ENTITY,
+            "Envio de Foto Inválido"),
     PHOTO_STORAGE_UNAVAILABLE(
             "photo-storage.unavailable",
             HttpStatus.BAD_GATEWAY,

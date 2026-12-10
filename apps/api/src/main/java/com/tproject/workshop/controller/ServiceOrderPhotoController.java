@@ -1,0 +1,113 @@
+package com.tproject.workshop.controller;
+
+import com.tproject.workshop.config.openapi.ApiGlobalResponses;
+import com.tproject.workshop.dto.photo.PhotoUploadIntentRequest;
+import com.tproject.workshop.dto.photo.PhotoUploadIntentResponse;
+import com.tproject.workshop.dto.photo.ServiceOrderPhotoResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+
+@PreAuthorize("hasAnyRole('ADMIN', 'SERVICE')")
+@Tag(name = "Service Order Photos", description = "Photos of a service order (up to 8)")
+@RequestMapping("/v1/service-orders/{id}/photos")
+public interface ServiceOrderPhotoController {
+
+    @Operation(
+            summary = "Start photo upload",
+            description =
+                    "Creates a pending photo and returns presigned PUTs for the full-size file and"
+                            + " the thumbnail (valid 10 minutes). Up to 8 photos per order count:"
+                            + " confirmed ones plus pending ones created in the last 10 minutes."
+                            + " Closed orders answer 409 service-order.closed. Honours"
+                            + " Idempotency-Key.")
+    @ApiGlobalResponses
+    @Parameter(
+            name = "Idempotency-Key",
+            in = ParameterIn.HEADER,
+            required = false,
+            schema = @Schema(type = "string", maxLength = 255),
+            description =
+                    "Optional. Repeating the request with the same key and body returns the first"
+                            + " response without creating another pending photo (24h).")
+    @ApiResponse(responseCode = "201", description = "Pending photo created")
+    @ApiResponse(
+            responseCode = "409",
+            description =
+                    "service-order.photo-limit-reached, service-order.closed, or the same"
+                            + " Idempotency-Key still in progress",
+            content =
+                    @Content(
+                            mediaType = "application/problem+json",
+                            schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "422",
+            description = "Idempotency-Key reused with a different request body",
+            content =
+                    @Content(
+                            mediaType = "application/problem+json",
+                            schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "502",
+            description = "photo-storage.unavailable (no pending photo is kept)",
+            content =
+                    @Content(
+                            mediaType = "application/problem+json",
+                            schema = @Schema(implementation = ProblemDetail.class)))
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    PhotoUploadIntentResponse createUploadIntent(
+            @Parameter(description = "Order id") @PathVariable("id") int id,
+            @RequestBody @Valid PhotoUploadIntentRequest request);
+
+    @Operation(
+            summary = "Confirm photo upload",
+            description =
+                    "Checks that both files exist in the storage with the declared size and content"
+                            + " type and confirms the photo. Confirming again answers the same"
+                            + " item. A pending photo older than 10 minutes re-checks the limit."
+                            + " Uploads started before the order was closed can still be"
+                            + " confirmed.")
+    @ApiGlobalResponses
+    @ApiResponse(responseCode = "200", description = "Photo confirmed")
+    @ApiResponse(
+            responseCode = "409",
+            description = "service-order.photo-limit-reached",
+            content =
+                    @Content(
+                            mediaType = "application/problem+json",
+                            schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "422",
+            description =
+                    "service-order.photo-upload-invalid: a file is missing or differs from the"
+                            + " declared size or content type (the photo stays pending)",
+            content =
+                    @Content(
+                            mediaType = "application/problem+json",
+                            schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "502",
+            description = "photo-storage.unavailable",
+            content =
+                    @Content(
+                            mediaType = "application/problem+json",
+                            schema = @Schema(implementation = ProblemDetail.class)))
+    @PostMapping("/{photoId}/confirm")
+    ServiceOrderPhotoResponse confirm(
+            @Parameter(description = "Order id") @PathVariable("id") int id,
+            @Parameter(description = "Photo id") @PathVariable("photoId") long photoId);
+}
