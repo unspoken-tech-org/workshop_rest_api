@@ -5,6 +5,7 @@ import com.tproject.workshop.dto.PageResponse;
 import com.tproject.workshop.dto.model.CreateModelRequest;
 import com.tproject.workshop.dto.model.ModelResponseDto;
 import com.tproject.workshop.dto.model.ModelSearchParam;
+import com.tproject.workshop.dto.model.ModelSearchResponse;
 import com.tproject.workshop.service.ModelService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -19,7 +20,7 @@ public class ModelControllerImpl implements ModelController {
     private final ModelService modelService;
 
     @Override
-    public PageResponse<ModelResponseDto> search(@Valid ModelSearchParam params) {
+    public PageResponse<ModelSearchResponse> search(@Valid ModelSearchParam params) {
         return PageResponse.from(modelService.searchModels(params));
     }
 

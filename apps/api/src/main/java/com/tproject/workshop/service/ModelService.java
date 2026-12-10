@@ -2,6 +2,7 @@ package com.tproject.workshop.service;
 
 import com.tproject.workshop.dto.model.ModelResponseDto;
 import com.tproject.workshop.dto.model.ModelSearchParam;
+import com.tproject.workshop.dto.model.ModelSearchResponse;
 import com.tproject.workshop.events.observability.ObservabilityEventCatalog;
 import com.tproject.workshop.events.observability.ObservabilityEventRecorder;
 import com.tproject.workshop.exception.NotFoundException;
@@ -45,7 +46,7 @@ public class ModelService {
                 () -> new WorkshopException("Erro ao criar ou buscar modelo: " + model));
     }
 
-    public Page<ModelResponseDto> searchModels(ModelSearchParam params) {
+    public Page<ModelSearchResponse> searchModels(ModelSearchParam params) {
         return modelRepository.searchModels(params);
     }
 

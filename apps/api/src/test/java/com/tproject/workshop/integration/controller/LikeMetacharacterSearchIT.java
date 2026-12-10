@@ -69,6 +69,17 @@ class LikeMetacharacterSearchIT extends AbstractIntegrationTest {
         post("/v1/customer/search", Map.of("searchName", term, "searchEmail", term));
         post("/v1/brand/search", Map.of("query", term));
         post("/v1/model/search", Map.of("query", term, "typeId", typeId, "brandId", brandId));
+        post(
+                "/v1/model/search",
+                Map.of(
+                        "query",
+                        term,
+                        "typeId",
+                        typeId,
+                        "brandId",
+                        brandId,
+                        "includeOtherTypes",
+                        true));
         post("/v1/type/search", Map.of("query", term));
     }
 
