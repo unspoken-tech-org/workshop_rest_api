@@ -92,7 +92,7 @@ jobs:
 
       - name: Upload JaCoCo Unit Test Report
         if: always() && steps.scope.outputs.code == 'true'
-        uses: actions/upload-artifact@6b68470975f00706eebefb1dd4cc04ee70160b7a # v6
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: jacoco-unit-report
           path: |
@@ -171,7 +171,7 @@ jobs:
 
       - name: Upload JaCoCo Integration Test Report
         if: always() && steps.scope.outputs.code == 'true'
-        uses: actions/upload-artifact@6b68470975f00706eebefb1dd4cc04ee70160b7a # v6
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: jacoco-integration-report-${{ matrix.shard }}
           path: |

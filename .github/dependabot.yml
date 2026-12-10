@@ -72,6 +72,10 @@ updates:
         patterns:
           - "org.flywaydb:*"
     ignore:
+      # O gradle.lockfile mantém as bibliotecas antigas e o CI passa sem testar o novo major;
+      # migração planejada.
+      - dependency-name: "org.springframework.boot*"
+        update-types: ["version-update:semver-major"]
       # springdoc 3.x exige Spring Boot 4; liberar junto com a migração do Boot.
       - dependency-name: "org.springdoc:*"
         update-types: ["version-update:semver-major"]
