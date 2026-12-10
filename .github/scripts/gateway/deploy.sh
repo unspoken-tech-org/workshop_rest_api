@@ -50,8 +50,11 @@ else
   echo "No previous image found, skipping backup"
 fi
 
-# Pull the new image from GHCR
-docker pull "${REGISTRY}/${IMAGE_NAME}:${IMAGE_TAG}"
+# Pull the scanned image by digest: QA and PRD push to the same registry tags, so a
+# tag can move between the scan and this pull. The tag is then set locally only.
+IMAGE_REF="${REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}"
+docker pull "${IMAGE_REF}"
+docker tag "${IMAGE_REF}" "${REGISTRY}/${IMAGE_NAME}:${IMAGE_TAG}"
 
 # Retag GHCR -> local compose name
 docker tag "${REGISTRY}/${IMAGE_NAME}:${IMAGE_TAG}" "${LOCAL_IMAGE_NAME}:latest"
