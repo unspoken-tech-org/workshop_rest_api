@@ -50,6 +50,12 @@ mkdir -p config/secrets
 chmod 700 config/secrets
 mv "${DEPLOY_DIR}/.tmp/db_password" config/secrets/db_password
 chmod 444 config/secrets/db_password
+# Credenciais do bucket de fotos: a API as lê pelo configtree. Vazias enquanto o
+# armazenamento de fotos estiver desligado (o Compose exige que os arquivos existam).
+for secret in photos_storage_access_key photos_storage_secret_key; do
+  mv "${DEPLOY_DIR}/.tmp/${secret}" "config/secrets/${secret}"
+  chmod 444 "config/secrets/${secret}"
+done
 
 # Setup pgbackrest config
 if [ -f "${DEPLOY_DIR}/.tmp/pgbackrest.conf" ]; then

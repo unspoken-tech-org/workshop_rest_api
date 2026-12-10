@@ -56,6 +56,42 @@ inputs:
   scrape-password-hash:
     description: 'Bcrypt hash of the /actuator/prometheus scrape identity'
     required: true
+  photos-storage-enabled:
+    description: 'APP_PHOTOS_STORAGE_ENABLED of the API (true requires endpoint, bucket and both keys)'
+    required: false
+    default: 'false'
+  photos-storage-endpoint:
+    description: 'S3-compatible endpoint URL of the photo bucket'
+    required: false
+    default: ''
+  photos-storage-bucket:
+    description: 'Photo bucket name'
+    required: false
+    default: ''
+  photos-storage-region:
+    description: 'Signing region of the photo bucket'
+    required: false
+    default: 'auto'
+  photos-storage-path-style:
+    description: 'Path-style addressing for the photo bucket (true or false)'
+    required: false
+    default: 'true'
+  photos-storage-chunked-encoding:
+    description: 'aws-chunked uploads from the SDK (true or false)'
+    required: false
+    default: 'false'
+  photos-storage-checksum-validation:
+    description: 'SDK checksum calculation/validation (when-required or when-supported)'
+    required: false
+    default: 'when-required'
+  photos-storage-access-key:
+    description: 'Access key of the photo bucket (file secret; empty while storage is disabled)'
+    required: false
+    default: ''
+  photos-storage-secret-key:
+    description: 'Secret key of the photo bucket (file secret; empty while storage is disabled)'
+    required: false
+    default: ''
   otel-javaagent-enabled:
     description: 'OTEL_JAVAAGENT_ENABLED of the API (true, or false to switch the OpenTelemetry agent off)'
     required: false
@@ -79,6 +115,15 @@ runs:
         JWT_PUBLIC_KEY: ${{ inputs.jwt-public-b64 }}
         SCRAPE_PASSWORD_HASH: ${{ inputs.scrape-password-hash }}
         OTEL_JAVAAGENT_ENABLED: ${{ inputs.otel-javaagent-enabled }}
+        PHOTOS_STORAGE_ENABLED: ${{ inputs.photos-storage-enabled }}
+        PHOTOS_STORAGE_ENDPOINT: ${{ inputs.photos-storage-endpoint }}
+        PHOTOS_STORAGE_BUCKET: ${{ inputs.photos-storage-bucket }}
+        PHOTOS_STORAGE_REGION: ${{ inputs.photos-storage-region }}
+        PHOTOS_STORAGE_PATH_STYLE: ${{ inputs.photos-storage-path-style }}
+        PHOTOS_STORAGE_CHUNKED_ENCODING: ${{ inputs.photos-storage-chunked-encoding }}
+        PHOTOS_STORAGE_CHECKSUM_VALIDATION: ${{ inputs.photos-storage-checksum-validation }}
+        PHOTOS_STORAGE_ACCESS_KEY: ${{ inputs.photos-storage-access-key }}
+        PHOTOS_STORAGE_SECRET_KEY: ${{ inputs.photos-storage-secret-key }}
         OTEL_TRACES_EXPORTER: ${{ inputs.otel-traces-exporter }}
       run: |
         set -e
@@ -102,6 +147,52 @@ runs:
         }
         echo "Telemetry switches: OTEL_JAVAAGENT_ENABLED=${OTEL_JAVAAGENT_ENABLED} OTEL_TRACES_EXPORTER=${OTEL_TRACES_EXPORTER}"
 
+        # Photo storage: non-secret settings go to .env, the keys to files (configtree).
+        # Disabled by default; enabling it without a complete configuration fails here.
+        PHOTOS_STORAGE_ENABLED="${PHOTOS_STORAGE_ENABLED:-false}"
+        PHOTOS_STORAGE_REGION="${PHOTOS_STORAGE_REGION:-auto}"
+        PHOTOS_STORAGE_PATH_STYLE="${PHOTOS_STORAGE_PATH_STYLE:-true}"
+        PHOTOS_STORAGE_CHUNKED_ENCODING="${PHOTOS_STORAGE_CHUNKED_ENCODING:-false}"
+        PHOTOS_STORAGE_CHECKSUM_VALIDATION="${PHOTOS_STORAGE_CHECKSUM_VALIDATION:-when-required}"
+        for flag in "${PHOTOS_STORAGE_ENABLED}" "${PHOTOS_STORAGE_PATH_STYLE}" "${PHOTOS_STORAGE_CHUNKED_ENCODING}"; do
+          [[ "${flag}" =~ ^(true|false)$ ]] || {
+            echo "photos-storage-enabled, -path-style and -chunked-encoding must be true or false" >&2
+            exit 1
+          }
+        done
+        [[ "${PHOTOS_STORAGE_CHECKSUM_VALIDATION}" =~ ^(when-required|when-supported)$ ]] || {
+          echo "photos-storage-checksum-validation must be when-required or when-supported" >&2
+          exit 1
+        }
+        [[ "${PHOTOS_STORAGE_REGION}" =~ ^[a-z0-9-]{1,32}$ ]] || {
+          echo "photos-storage-region must be a region name" >&2
+          exit 1
+        }
+        [[ -z "${PHOTOS_STORAGE_ENDPOINT}" || "${PHOTOS_STORAGE_ENDPOINT}" =~ ^https?://[^[:space:]]+$ ]] || {
+          echo "photos-storage-endpoint must be a single-line http(s) URL" >&2
+          exit 1
+        }
+        [[ -z "${PHOTOS_STORAGE_BUCKET}" || "${PHOTOS_STORAGE_BUCKET}" =~ ^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$ ]] || {
+          echo "photos-storage-bucket must be a valid bucket name" >&2
+          exit 1
+        }
+        for value in "${PHOTOS_STORAGE_ACCESS_KEY}" "${PHOTOS_STORAGE_SECRET_KEY}"; do
+          [[ "${value}" != *[[:space:]]* ]] || {
+            echo "photos storage keys must be single-line values without spaces" >&2
+            exit 1
+          }
+        done
+        if [[ "${PHOTOS_STORAGE_ENABLED}" == true ]]; then
+          [[ -n "${PHOTOS_STORAGE_ENDPOINT}" && -n "${PHOTOS_STORAGE_BUCKET}" \
+            && -n "${PHOTOS_STORAGE_ACCESS_KEY}" && -n "${PHOTOS_STORAGE_SECRET_KEY}" ]] || {
+            echo "photos storage enabled: endpoint, bucket, access key and secret key are required" >&2
+            exit 1
+          }
+        fi
+        echo "Photo storage: PHOTOS_STORAGE_ENABLED=${PHOTOS_STORAGE_ENABLED}"
+        ( umask 077 && printf '%s' "${PHOTOS_STORAGE_ACCESS_KEY}" > /tmp/photos_storage_access_key \
+          && printf '%s' "${PHOTOS_STORAGE_SECRET_KEY}" > /tmp/photos_storage_secret_key )
+
         # Only non-secret values; the DB password goes to the file below.
         {
           echo "DB_NAME=${DB_NAME}"
@@ -109,6 +200,13 @@ runs:
           echo "ADMIN_EMAIL=${ADMIN_EMAIL}"
           echo "OTEL_JAVAAGENT_ENABLED=${OTEL_JAVAAGENT_ENABLED}"
           echo "OTEL_TRACES_EXPORTER=${OTEL_TRACES_EXPORTER}"
+          echo "PHOTOS_STORAGE_ENABLED=${PHOTOS_STORAGE_ENABLED}"
+          echo "PHOTOS_STORAGE_ENDPOINT=${PHOTOS_STORAGE_ENDPOINT}"
+          echo "PHOTOS_STORAGE_BUCKET=${PHOTOS_STORAGE_BUCKET}"
+          echo "PHOTOS_STORAGE_REGION=${PHOTOS_STORAGE_REGION}"
+          echo "PHOTOS_STORAGE_PATH_STYLE=${PHOTOS_STORAGE_PATH_STYLE}"
+          echo "PHOTOS_STORAGE_CHUNKED_ENCODING=${PHOTOS_STORAGE_CHUNKED_ENCODING}"
+          echo "PHOTOS_STORAGE_CHECKSUM_VALIDATION=${PHOTOS_STORAGE_CHECKSUM_VALIDATION}"
         } > /tmp/.env
         chmod 600 /tmp/.env
 
@@ -128,7 +226,7 @@ runs:
 
         echo "Deploy files prepared:"
         ls -la /tmp/.env /tmp/private-pkcs8.pem /tmp/public.pem /tmp/scrape_password_hash \
-          /tmp/db_password
+          /tmp/db_password /tmp/photos_storage_access_key /tmp/photos_storage_secret_key
 
     - name: Upload files to server
       shell: bash
@@ -154,6 +252,8 @@ runs:
           "${PAYLOAD_ROOT}/config/secrets"
         printf '%s' 'validation-only' > "${PAYLOAD_ROOT}/config/observability/scrape_password_hash"
         printf '%s' 'validation-only' > "${PAYLOAD_ROOT}/config/secrets/db_password"
+        printf '%s' 'validation-only' > "${PAYLOAD_ROOT}/config/secrets/photos_storage_access_key"
+        printf '%s' 'validation-only' > "${PAYLOAD_ROOT}/config/secrets/photos_storage_secret_key"
         printf '%s\n' \
           'DB_NAME=workshop_db_qa' \
           'DB_USERNAME=workshop_admin_qa' \
@@ -171,7 +271,7 @@ runs:
 
         scp -o ConnectTimeout=30 \
           /tmp/.env /tmp/private-pkcs8.pem /tmp/public.pem /tmp/scrape_password_hash \
-          /tmp/db_password \
+          /tmp/db_password /tmp/photos_storage_access_key /tmp/photos_storage_secret_key \
           "${DEPLOY_SCRIPT}" \
           "${SSH_TARGET}:${DEPLOY_DIR}/.tmp/"
 

@@ -300,6 +300,24 @@ jobs:
             exit 1
           }
 
+      # Same reason: enabling photo storage without its keys must fail before the server.
+      - name: Check photo storage keys
+        env:
+          PHOTOS_STORAGE_ENABLED: ${{ vars.PHOTOS_STORAGE_ENABLED || 'false' }}
+          PHOTOS_STORAGE_ACCESS_KEY: ${{ secrets.PHOTOS_STORAGE_ACCESS_KEY }}
+          PHOTOS_STORAGE_SECRET_KEY: ${{ secrets.PHOTOS_STORAGE_SECRET_KEY }}
+        run: |
+          [[ "${PHOTOS_STORAGE_ENABLED}" =~ ^(true|false)$ ]] || {
+            echo "PHOTOS_STORAGE_ENABLED must be true or false" >&2
+            exit 1
+          }
+          if [[ "${PHOTOS_STORAGE_ENABLED}" == true ]]; then
+            [[ -n "${PHOTOS_STORAGE_ACCESS_KEY}" && -n "${PHOTOS_STORAGE_SECRET_KEY}" ]] || {
+              echo "PHOTOS_STORAGE_ENABLED=true requires PHOTOS_STORAGE_ACCESS_KEY and PHOTOS_STORAGE_SECRET_KEY" >&2
+              exit 1
+            }
+          fi
+
       # Same reason: a bad digest must stop here, before the deploy step.
       - name: Check image digest
         env:
@@ -375,6 +393,17 @@ jobs:
           # Telemetry switches (repository variables; unset keeps the agent and traces on).
           otel-javaagent-enabled: ${{ vars.API_OTEL_JAVAAGENT_ENABLED || 'true' }}
           otel-traces-exporter: ${{ vars.API_OTEL_TRACES_EXPORTER || 'otlp' }}
+          # Photo storage: non-secret settings from Environment variables, keys from
+          # Environment secrets (files on the server). Unset keeps the storage disabled.
+          photos-storage-enabled: ${{ vars.PHOTOS_STORAGE_ENABLED || 'false' }}
+          photos-storage-endpoint: ${{ vars.PHOTOS_STORAGE_ENDPOINT }}
+          photos-storage-bucket: ${{ vars.PHOTOS_STORAGE_BUCKET }}
+          photos-storage-region: ${{ vars.PHOTOS_STORAGE_REGION || 'auto' }}
+          photos-storage-path-style: ${{ vars.PHOTOS_STORAGE_PATH_STYLE || 'true' }}
+          photos-storage-chunked-encoding: ${{ vars.PHOTOS_STORAGE_CHUNKED_ENCODING || 'false' }}
+          photos-storage-checksum-validation: ${{ vars.PHOTOS_STORAGE_CHECKSUM_VALIDATION || 'when-required' }}
+          photos-storage-access-key: ${{ secrets.PHOTOS_STORAGE_ACCESS_KEY }}
+          photos-storage-secret-key: ${{ secrets.PHOTOS_STORAGE_SECRET_KEY }}
 
       - name: Rollback on failure
         if: failure() && steps.deploy.outcome == 'failure'
