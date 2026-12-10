@@ -1,4 +1,4 @@
-FROM caddy:2.11.9-builder@sha256:3fddbec729442a56b942d4c9eaef1df80893dbf2cf5b86701bfae6aad1408eeb AS builder
+FROM caddy:2.11.9-builder@sha256:debf8261e1329521375b2b780e854f0fd0f34d47d866df1cd31647f21b139257 AS builder
 
 # golang.org/x/net: Caddy 2.11.9 asks for v0.60.0 (CVE-2026-78661). The replace pins the
 # version, so remove it once Caddy itself requires v0.62.0 or later.
