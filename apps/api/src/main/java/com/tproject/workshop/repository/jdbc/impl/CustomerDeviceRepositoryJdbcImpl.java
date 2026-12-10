@@ -2,6 +2,7 @@ package com.tproject.workshop.repository.jdbc.impl;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tproject.workshop.config.TimeConfig;
 import com.tproject.workshop.dto.customerdevice.CustomerDeviceColorResponse;
 import com.tproject.workshop.dto.customerdevice.CustomerLookupResponse;
 import com.tproject.workshop.enums.CustomerLookupMatchEnum;
@@ -11,9 +12,9 @@ import com.tproject.workshop.utils.UtilsSql;
 import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -211,9 +212,9 @@ public class CustomerDeviceRepositoryJdbcImpl implements CustomerDeviceRepositor
                         rs.getInt("id"),
                         rs.getInt("customer_device_id"),
                         ServiceOrderStatusEnum.valueOf(rs.getString("device_status")),
-                        toInstant(rs.getTimestamp("entry_date")),
-                        toInstant(rs.getTimestamp("departure_date")),
-                        toInstant(rs.getTimestamp("closed_at")),
+                        toWorkshopInstant(rs, "entry_date"),
+                        toWorkshopInstant(rs, "departure_date"),
+                        toWorkshopInstant(rs, "closed_at"),
                         rs.getString("problem"),
                         rs.getString("observation"),
                         rs.getString("budget"),
@@ -252,7 +253,13 @@ public class CustomerDeviceRepositoryJdbcImpl implements CustomerDeviceRepositor
         }
     }
 
-    private static Instant toInstant(Timestamp ts) {
-        return ts != null ? ts.toInstant() : null;
+    /**
+     * Columns are {@code timestamp} (no zone): the wall-clock value is the workshop's local time,
+     * so it is read as {@link LocalDateTime} and zoned explicitly, independent of the JVM default
+     * zone.
+     */
+    private static Instant toWorkshopInstant(ResultSet rs, String column) throws SQLException {
+        LocalDateTime local = rs.getObject(column, LocalDateTime.class);
+        return local != null ? local.atZone(TimeConfig.WORKSHOP_ZONE).toInstant() : null;
     }
 }
