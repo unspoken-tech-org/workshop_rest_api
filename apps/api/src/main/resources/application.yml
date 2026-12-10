@@ -4,6 +4,25 @@ app:
   # RequestBodySizeLimitFilter mesmo sem o Caddy na frente.
   request:
     max-body-size: 1MB
+  # Fotos da OS: bucket S3-compatível. Desligado por padrão (a API sobe sem bucket e as
+  # operações de foto respondem photo-storage.unavailable). Trocar de bucket ou de provedor
+  # é só ambiente + restart. access-key/secret-key são segredos: em QA/PRD chegam como
+  # arquivos em /run/secrets/ (configtree), nunca por variável de ambiente.
+  photos:
+    storage:
+      enabled: ${APP_PHOTOS_STORAGE_ENABLED:false}
+      endpoint: ${APP_PHOTOS_STORAGE_ENDPOINT:}
+      bucket: ${APP_PHOTOS_STORAGE_BUCKET:}
+      region: ${APP_PHOTOS_STORAGE_REGION:auto}
+      path-style: ${APP_PHOTOS_STORAGE_PATH_STYLE:true}
+      chunked-encoding: ${APP_PHOTOS_STORAGE_CHUNKED_ENCODING:false}
+      # when-required | when-supported (cálculo/validação de checksum CRC32 pelo SDK).
+      checksum-validation: ${APP_PHOTOS_STORAGE_CHECKSUM_VALIDATION:when-required}
+      access-key: ${APP_PHOTOS_STORAGE_ACCESS_KEY:}
+      secret-key: ${APP_PHOTOS_STORAGE_SECRET_KEY:}
+      upload-url-ttl: 10m
+      download-url-ttl: 15m
+      download-url-min-remaining: 5m
 
 # Alertas operacionais (GET /v1/service-orders/statistics e filtro ?alert=).
 # Limiares em dias, configuráveis por ambiente sem alterar a imagem.

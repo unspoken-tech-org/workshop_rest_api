@@ -64,6 +64,12 @@ chmod 444 config/secrets/db_password
 # nunca entra no Config.Env de um container (o coletor da borda lê esse valor).
 mv "${DEPLOY_DIR}/.tmp/waha_api_key" config/secrets/waha_api_key
 chmod 444 config/secrets/waha_api_key
+# Credenciais do bucket de fotos: a API as lê pelo configtree. Vazias enquanto o
+# armazenamento de fotos estiver desligado (o Compose exige que os arquivos existam).
+for secret in photos_storage_access_key photos_storage_secret_key; do
+  mv "${DEPLOY_DIR}/.tmp/${secret}" "config/secrets/${secret}"
+  chmod 444 "config/secrets/${secret}"
+done
 # Once the repository is encrypted, a deploy without the cipher would send backups
 # back to the old unencrypted path: the marker makes that deploy fail instead.
 CIPHER_MARKER=config/secrets/pgbackrest-cipher-required

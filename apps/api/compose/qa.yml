@@ -77,12 +77,28 @@ services:
       # desliga o agent inteiro. Variáveis OTEL_* têm precedência sobre javaagent.properties.
       OTEL_JAVAAGENT_ENABLED: ${OTEL_JAVAAGENT_ENABLED:-true}
       OTEL_TRACES_EXPORTER: ${OTEL_TRACES_EXPORTER:-otlp}
+      # Fotos da OS (bucket S3-compatível). Valores não secretos vindos do .env do deploy
+      # (variables do Environment); sem eles a API sobe com o armazenamento desligado.
+      # Trocar de bucket ou de provedor é só mudar estas variáveis e reiniciar.
+      APP_PHOTOS_STORAGE_ENABLED: ${PHOTOS_STORAGE_ENABLED:-false}
+      APP_PHOTOS_STORAGE_ENDPOINT: ${PHOTOS_STORAGE_ENDPOINT:-}
+      APP_PHOTOS_STORAGE_BUCKET: ${PHOTOS_STORAGE_BUCKET:-}
+      APP_PHOTOS_STORAGE_REGION: ${PHOTOS_STORAGE_REGION:-auto}
+      APP_PHOTOS_STORAGE_PATH_STYLE: ${PHOTOS_STORAGE_PATH_STYLE:-true}
+      APP_PHOTOS_STORAGE_CHUNKED_ENCODING: ${PHOTOS_STORAGE_CHUNKED_ENCODING:-false}
+      APP_PHOTOS_STORAGE_CHECKSUM_VALIDATION: ${PHOTOS_STORAGE_CHECKSUM_VALIDATION:-when-required}
       TZ: America/Sao_Paulo
     secrets:
       - source: db_password
         target: SPRING_DATASOURCE_PASSWORD
       - source: api_scrape_password_hash
         target: OBSERVABILITY_SCRAPE_PASSWORD_HASH
+      # Credenciais do bucket de fotos: /run/secrets/APP_PHOTOS_STORAGE_* entram pelo
+      # configtree, nunca por variável de ambiente (o inspect do container é coletado).
+      - source: photos_storage_access_key
+        target: APP_PHOTOS_STORAGE_ACCESS_KEY
+      - source: photos_storage_secret_key
+        target: APP_PHOTOS_STORAGE_SECRET_KEY
     volumes:
       - ./config/qa_keys:/app/config/qa_keys:ro
     healthcheck:
@@ -129,6 +145,11 @@ secrets:
     file: ./config/secrets/db_password
   api_scrape_password_hash:
     file: ./config/observability/scrape_password_hash
+  # Credenciais do bucket de fotos (vazias enquanto o armazenamento estiver desligado).
+  photos_storage_access_key:
+    file: ./config/secrets/photos_storage_access_key
+  photos_storage_secret_key:
+    file: ./config/secrets/photos_storage_secret_key
 
 networks:
   workshop-network:
