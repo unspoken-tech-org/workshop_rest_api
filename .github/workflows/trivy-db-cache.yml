@@ -1,8 +1,9 @@
 # ===========================================================
 # Refreshes the Trivy databases in the Actions cache of main.
 #
-# ci.yml only restores this cache: PRs can read what main saved, and a copy
-# per PR (about 1 GB each) would fill the 10 GB limit of the repository.
+# ci.yml and the API deploys only restore this cache: every ref can read what
+# main saved, and a copy per ref (about 1 GB each) would fill the 10 GB limit
+# of the repository.
 # ===========================================================
 
 name: Trivy DB Cache
