@@ -29,10 +29,11 @@ public class CorsProperties {
                     "Content-Type",
                     "X-API-Key",
                     "X-Request-Id",
-                    "Idempotency-Key");
+                    "Idempotency-Key",
+                    "If-None-Match");
 
     /** Headers exposed in responses. */
-    private List<String> exposedHeaders = List.of("X-Request-Id");
+    private List<String> exposedHeaders = List.of("X-Request-Id", "ETag");
 
     /** Whether credentials (cookies) are allowed. Auth uses headers, so it stays off. */
     private boolean allowCredentials = false;
