@@ -208,6 +208,8 @@ jobs:
           # were never read back.
           cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-prod
           cache-to: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-prod,mode=max,image-manifest=true,oci-mediatypes=true
+          # Always rebuilt, as in ci.yml: a cached `apk upgrade` would ship old Alpine packages.
+          no-cache-filters: runtime
 
       # The deploy pulls by this digest, so a moved tag cannot change what runs.
       - name: Check image digest
@@ -219,9 +221,18 @@ jobs:
             exit 1
           }
 
-      # The bootJar gate in CI sees only the JAR; this one also sees the JRE base image
-      # (Alpine packages) and the OpenTelemetry agent. It scans the pushed digest, so a
-      # failure leaves the tags in GHCR but stops the run before the deploy job.
+      # Read only: trivy-db-cache.yml saves it on main. On a miss or an outdated
+      # copy, Trivy downloads the databases itself.
+      - name: Restore Trivy databases
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: .cache/trivy
+          key: trivy-db-latest
+          restore-keys: trivy-db-
+
+      # CI scans an image it builds itself; this one scans the pushed digest, the exact
+      # image to deploy. A failure leaves the tags in GHCR but stops the run before the
+      # deploy job.
       - name: Trivy scan of the pushed image (gate)
         env:
           # The image index holds only this platform; without it Trivy asked for amd64
@@ -236,6 +247,7 @@ jobs:
           severity: 'CRITICAL,HIGH'
           ignore-unfixed: true
           trivyignores: '.trivyignore.yaml'
+          cache: false
           exit-code: '1'
 
       - name: Print build banner
