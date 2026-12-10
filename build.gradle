@@ -1,9 +1,23 @@
 import org.gradle.api.tasks.testing.Test
 
+// O build da imagem passa -PskipSpotless: ele não formata código, e um bloco
+// plugins {} baixaria o Spotless mesmo com `apply false`.
+buildscript {
+    if (!providers.gradleProperty('skipSpotless').present) {
+        repositories {
+            gradlePluginPortal()
+        }
+        dependencies {
+            classpath 'com.diffplug.spotless:spotless-plugin-gradle:8.11.0'
+        }
+    }
+}
+
 plugins {
     id 'base'
-    id 'com.diffplug.spotless' version '8.11.0' apply false
 }
+
+def skipSpotless = providers.gradleProperty('skipSpotless').present
 
 group = 'com.tproject'
 // O deploy passa a versão por -PappVersion (ARG SERVICE_VERSION do Dockerfile).
@@ -15,6 +29,9 @@ subprojects {
     version = rootProject.version
 
     pluginManager.withPlugin('java') {
+        if (skipSpotless) {
+            return
+        }
         apply plugin: 'com.diffplug.spotless'
         spotless {
             java {
