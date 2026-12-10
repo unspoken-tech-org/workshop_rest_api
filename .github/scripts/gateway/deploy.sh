@@ -40,15 +40,6 @@ LOCAL_IMAGE_NAME="${LOCAL_IMAGE_NAME:-workshop/caddy-gateway}"
 COMPOSE_FILE="${COMPOSE_FILE:-docker-compose-gateway.yml}"
 OVERRIDE_FILE="${COMPOSE_FILE%.yml}.override.yml"
 
-# Backup the CURRENT image before pulling the new one
-# (rollback.sh restores :backup, ensuring a safe fallback)
-if docker image inspect "${LOCAL_IMAGE_NAME}:latest" >/dev/null 2>&1; then
-  docker tag "${LOCAL_IMAGE_NAME}:latest" "${LOCAL_IMAGE_NAME}:backup"
-  echo "Backup created: ${LOCAL_IMAGE_NAME}:backup"
-else
-  echo "No previous image found, skipping backup"
-fi
-
 # Pull the scanned image by digest: QA and PRD push to the same registry tags, so a
 # tag can move between the scan and this pull. The tag is then set locally only.
 IMAGE_REF="${REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}"
@@ -65,6 +56,9 @@ services:
   caddy-gateway:
     image: ${REGISTRY}/${IMAGE_NAME}:${IMAGE_TAG}
 EOF
+
+# From here on the running container may change: rollback.sh must recreate it.
+touch .container-replaced
 
 # Restart the service
 docker compose -f "${COMPOSE_FILE}" -f "${OVERRIDE_FILE}" up -d --force-recreate "${RECREATE_SERVICES[@]}"

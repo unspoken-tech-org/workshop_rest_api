@@ -204,6 +204,30 @@ jobs:
           host: ${{ secrets.QA_TS_TAILSCALE_IP }}
           known-hosts: ${{ secrets.QA_SSH_KNOWN_HOSTS }}
 
+      # Before any change on the server: rollback.sh restores exactly this state, so the
+      # rollback below runs only after this step succeeds. A file that does not exist now
+      # must not keep a snapshot from an earlier deploy.
+      - name: Snapshot current gateway
+        id: snapshot
+        run: |
+          ssh -o ConnectTimeout=30 "${SSH_TARGET}" \
+            "DEPLOY_DIR='${DEPLOY_DIR}' COMPOSE_FILE='${COMPOSE_FILE}' LOCAL_IMAGE_NAME='${LOCAL_IMAGE_NAME}' bash -s" <<'EOF'
+          set -Eeuo pipefail
+          mkdir -p "${DEPLOY_DIR}"
+          cd "${DEPLOY_DIR}"
+          rm -f .container-replaced
+          for file in "${COMPOSE_FILE}" Caddyfile-gateway-qa; do
+            rm -f "${file}.previous"
+            if [ -f "${file}" ]; then cp -p "${file}" "${file}.previous"; fi
+          done
+          if docker image inspect "${LOCAL_IMAGE_NAME}:latest" >/dev/null 2>&1; then
+            docker tag "${LOCAL_IMAGE_NAME}:latest" "${LOCAL_IMAGE_NAME}:backup"
+            echo "Backup created: ${LOCAL_IMAGE_NAME}:backup"
+          else
+            echo "No previous image found, skipping backup"
+          fi
+          EOF
+
       - name: Login to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -230,7 +254,7 @@ jobs:
           cloudflare-tunnel-token: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN_QA }}
 
       - name: Rollback on failure
-        if: failure()
+        if: failure() && steps.snapshot.outcome == 'success'
         run: |
           # deploy.sh removes .tmp on exit (EXIT trap), so recreate it before the scp.
           ssh -o ConnectTimeout=30 \

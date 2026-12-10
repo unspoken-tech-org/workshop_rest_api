@@ -13,7 +13,7 @@ fi
 
 docker tag "${LOCAL_IMAGE_NAME}:backup" "${LOCAL_IMAGE_NAME}:latest"
 
-# Restore previous compose, .env and Caddyfile (snapshotted by deploy workflow sync step)
+# Restore previous compose, .env and Caddyfile (snapshotted by the workflow snapshot step)
 if [ -f "${COMPOSE_FILE}.previous" ]; then
   echo "Restoring previous compose file"
   mv "${COMPOSE_FILE}.previous" "${COMPOSE_FILE}"
@@ -32,6 +32,14 @@ fi
 # to the new image. Without the override, compose runs :latest, now the backup image.
 # .previous: snapshot written by older versions of deploy.sh.
 rm -f "${OVERRIDE_FILE}" "${OVERRIDE_FILE}.previous"
+
+# The deploy failed before touching the container (marker written by deploy.sh): it still
+# runs the previous image, so restoring the files and the tag is enough.
+if [ ! -f .container-replaced ]; then
+  echo "Gateway container was not replaced, keeping it running"
+  exit 0
+fi
+
 docker compose -f "${COMPOSE_FILE}" up -d --force-recreate caddy-gateway
 echo "Rollback executed (alias :latest)"
 
