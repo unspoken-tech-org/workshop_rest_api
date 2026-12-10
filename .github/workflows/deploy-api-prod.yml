@@ -304,8 +304,8 @@ jobs:
       - name: Check photo storage keys
         env:
           PHOTOS_STORAGE_ENABLED: ${{ vars.PHOTOS_STORAGE_ENABLED || 'false' }}
-          PHOTOS_STORAGE_ACCESS_KEY: ${{ secrets.PHOTOS_STORAGE_ACCESS_KEY }}
-          PHOTOS_STORAGE_SECRET_KEY: ${{ secrets.PHOTOS_STORAGE_SECRET_KEY }}
+          PHOTOS_STORAGE_ACCESS_KEY: ${{ secrets.PROD_PHOTOS_STORAGE_ACCESS_KEY }}
+          PHOTOS_STORAGE_SECRET_KEY: ${{ secrets.PROD_PHOTOS_STORAGE_SECRET_KEY }}
         run: |
           [[ "${PHOTOS_STORAGE_ENABLED}" =~ ^(true|false)$ ]] || {
             echo "PHOTOS_STORAGE_ENABLED must be true or false" >&2
@@ -313,7 +313,7 @@ jobs:
           }
           if [[ "${PHOTOS_STORAGE_ENABLED}" == true ]]; then
             [[ -n "${PHOTOS_STORAGE_ACCESS_KEY}" && -n "${PHOTOS_STORAGE_SECRET_KEY}" ]] || {
-              echo "PHOTOS_STORAGE_ENABLED=true requires PHOTOS_STORAGE_ACCESS_KEY and PHOTOS_STORAGE_SECRET_KEY" >&2
+              echo "PHOTOS_STORAGE_ENABLED=true requires PROD_PHOTOS_STORAGE_ACCESS_KEY and PROD_PHOTOS_STORAGE_SECRET_KEY" >&2
               exit 1
             }
           fi
@@ -402,8 +402,8 @@ jobs:
           photos-storage-path-style: ${{ vars.PHOTOS_STORAGE_PATH_STYLE || 'true' }}
           photos-storage-chunked-encoding: ${{ vars.PHOTOS_STORAGE_CHUNKED_ENCODING || 'false' }}
           photos-storage-checksum-validation: ${{ vars.PHOTOS_STORAGE_CHECKSUM_VALIDATION || 'when-required' }}
-          photos-storage-access-key: ${{ secrets.PHOTOS_STORAGE_ACCESS_KEY }}
-          photos-storage-secret-key: ${{ secrets.PHOTOS_STORAGE_SECRET_KEY }}
+          photos-storage-access-key: ${{ secrets.PROD_PHOTOS_STORAGE_ACCESS_KEY }}
+          photos-storage-secret-key: ${{ secrets.PROD_PHOTOS_STORAGE_SECRET_KEY }}
 
       - name: Rollback on failure
         if: failure() && steps.deploy.outcome == 'failure'

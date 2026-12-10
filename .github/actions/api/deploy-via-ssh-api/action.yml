@@ -214,8 +214,8 @@ runs:
           echo "photos-storage-region must be a region name" >&2
           exit 1
         }
-        [[ -z "${PHOTOS_STORAGE_ENDPOINT}" || "${PHOTOS_STORAGE_ENDPOINT}" =~ ^https?://[^[:space:]]+$ ]] || {
-          echo "photos-storage-endpoint must be a single-line http(s) URL" >&2
+        [[ -z "${PHOTOS_STORAGE_ENDPOINT}" || "${PHOTOS_STORAGE_ENDPOINT}" =~ ^https?://[A-Za-z0-9.:/_-]+$ ]] || {
+          echo "photos-storage-endpoint must be an http(s) URL of letters, digits and . : / _ -" >&2
           exit 1
         }
         [[ -z "${PHOTOS_STORAGE_BUCKET}" || "${PHOTOS_STORAGE_BUCKET}" =~ ^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$ ]] || {
