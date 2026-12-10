@@ -17,6 +17,7 @@ import com.tproject.workshop.service.CustomerDeviceRules.Visit;
 import com.tproject.workshop.service.CustomerDeviceRules.WarrantyInfo;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -375,9 +376,9 @@ public class CustomerDeviceQueries {
         return new CustomerDeviceOrderSummaryResponse(
                 order.id(),
                 order.status(),
-                order.entryDate(),
-                order.departureDate(),
-                order.closedAt(),
+                toWorkshopLocal(order.entryDate()),
+                toWorkshopLocal(order.departureDate()),
+                toWorkshopLocal(order.closedAt()),
                 order.problem(),
                 order.observation(),
                 order.budget(),
@@ -390,6 +391,12 @@ public class CustomerDeviceQueries {
                 warranty.warrantyUntil(),
                 warranty.inWarranty(),
                 order.technicianName());
+    }
+
+    private static LocalDateTime toWorkshopLocal(Instant instant) {
+        return instant != null
+                ? instant.atZone(CustomerDeviceRules.WORKSHOP_ZONE).toLocalDateTime()
+                : null;
     }
 
     private WarrantyInfo computeDeviceWarranty(List<OrderRow> orders, Instant now) {

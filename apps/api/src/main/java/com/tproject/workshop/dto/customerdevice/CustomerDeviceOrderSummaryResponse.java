@@ -2,15 +2,15 @@ package com.tproject.workshop.dto.customerdevice;
 
 import com.tproject.workshop.enums.ServiceOrderStatusEnum;
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 public record CustomerDeviceOrderSummaryResponse(
         int id,
         ServiceOrderStatusEnum status,
-        Instant entryDate,
-        Instant departureDate,
-        Instant closedAt,
+        LocalDateTime entryDate,
+        LocalDateTime departureDate,
+        LocalDateTime closedAt,
         String problem,
         String observation,
         String budget,

@@ -25,6 +25,9 @@ import org.springframework.http.HttpStatus;
  */
 class CustomerDeviceControllerIT extends AbstractIntegrationTest {
 
+    private static final String ENTRY_LOCAL = "2026-09-08T09:56:00";
+    private static final String DEPARTURE_LOCAL = "2026-09-10T21:30:00";
+
     @Autowired private ApplicationContext context;
 
     private IntegrationFixtures fixtures;
@@ -388,6 +391,164 @@ class CustomerDeviceControllerIT extends AbstractIntegrationTest {
         assertThat(byText.getLong("totalElements")).isGreaterThanOrEqualTo(1L);
         assertThat(byText.getString("content[0].matchedBy")).isEqualTo("CUSTOMER");
         assertThat(byText.getInt("content[0].customerId")).isEqualTo(customerId);
+    }
+
+    @Test
+    @DisplayName("Order dates on list, detail, and PATCH are workshop local time without offset")
+    void shouldReturnOrderDatesInWorkshopLocalTimeWithoutOffset() {
+        int orderId = fixtures.device(customerId, brandModelTypeId, technicianId, "ENTREGUE");
+        int deviceId = customerDeviceOf(orderId);
+        setOrderDates(orderId, "2026-09-08 09:56:00", "2026-09-10 21:30:00");
+
+        JsonPath serviceOrder =
+                given().spec(getAuthenticatedSpec())
+                        .when()
+                        .get("/v1/service-orders/{id}", orderId)
+                        .then()
+                        .statusCode(HttpStatus.OK.value())
+                        .extract()
+                        .jsonPath();
+        assertThat(serviceOrder.getString("entryDate")).isEqualTo(ENTRY_LOCAL);
+        assertThat(serviceOrder.getString("departureDate")).isEqualTo(DEPARTURE_LOCAL);
+        assertThat(serviceOrder.getString("closedAt")).isEqualTo(DEPARTURE_LOCAL);
+
+        JsonPath list =
+                given().spec(getAuthenticatedSpec())
+                        .when()
+                        .get("/v1/customers/{customerId}/devices", customerId)
+                        .then()
+                        .statusCode(HttpStatus.OK.value())
+                        .extract()
+                        .jsonPath();
+        assertOrderDates(list, "[0].lastOrder");
+
+        JsonPath detail =
+                given().spec(getAuthenticatedSpec())
+                        .when()
+                        .get("/v1/customer-devices/{id}", deviceId)
+                        .then()
+                        .statusCode(HttpStatus.OK.value())
+                        .extract()
+                        .jsonPath();
+        assertOrderDates(detail, "orders[0]");
+
+        JsonPath updated =
+                given().spec(getAuthenticatedSpec())
+                        .contentType(ContentType.JSON)
+                        .body(Map.of("label", "Furadeira reserva"))
+                        .when()
+                        .patch("/v1/customer-devices/{id}", deviceId)
+                        .then()
+                        .statusCode(HttpStatus.OK.value())
+                        .extract()
+                        .jsonPath();
+        assertOrderDates(updated, "orders[0]");
+    }
+
+    @Test
+    @DisplayName("Merge keeps order dates of both devices in workshop local time")
+    void shouldKeepWorkshopLocalOrderDatesAfterMerge() {
+        int targetOrder = fixtures.device(customerId, brandModelTypeId, technicianId, "ENTREGUE");
+        int targetDevice = customerDeviceOf(targetOrder);
+        setOrderDates(targetOrder, "2026-09-08 09:56:00", "2026-09-10 21:30:00");
+        int sourceOrder = fixtures.device(customerId, brandModelTypeId, technicianId, "ENTREGUE");
+        int sourceDevice = customerDeviceOf(sourceOrder);
+        setOrderDates(sourceOrder, "2026-01-01 08:00:00", "2026-01-10 18:00:00");
+
+        JsonPath merged =
+                given().spec(getAuthenticatedSpec())
+                        .contentType(ContentType.JSON)
+                        .body(Map.of("sourceIds", List.of(sourceDevice)))
+                        .when()
+                        .post("/v1/customer-devices/{id}/merge", targetDevice)
+                        .then()
+                        .statusCode(HttpStatus.OK.value())
+                        .extract()
+                        .jsonPath();
+
+        assertOrderDates(merged, orderPath(targetOrder));
+        assertThat(merged.getString(orderPath(sourceOrder) + ".entryDate"))
+                .isEqualTo("2026-01-01T08:00:00");
+        assertThat(merged.getString(orderPath(sourceOrder) + ".departureDate"))
+                .isEqualTo("2026-01-10T18:00:00");
+    }
+
+    @Test
+    @DisplayName("Duplicate candidates expose order dates in workshop local time")
+    void shouldReturnWorkshopLocalOrderDatesOnDuplicateCandidates() {
+        int order1 = fixtures.device(customerId, brandModelTypeId, technicianId, "ENTREGUE");
+        int order2 = fixtures.device(customerId, brandModelTypeId, technicianId, "ENTREGUE");
+        int device1 = customerDeviceOf(order1);
+        int device2 = customerDeviceOf(order2);
+        setOrderDates(order1, "2026-09-08 09:56:00", "2026-09-10 21:30:00");
+        setOrderDates(order2, "2026-01-01 08:00:00", "2026-01-10 18:00:00");
+
+        JsonPath candidates =
+                given().spec(getAuthenticatedSpec())
+                        .queryParam("page", 0)
+                        .queryParam("size", 10)
+                        .when()
+                        .get("/v1/customer-devices/duplicate-candidates")
+                        .then()
+                        .statusCode(HttpStatus.OK.value())
+                        .extract()
+                        .jsonPath();
+
+        assertThat(candidates.getList("content[0].devices.id", Integer.class))
+                .containsExactlyInAnyOrder(device1, device2);
+        assertOrderDates(
+                candidates, "content[0].devices.find { it.id == " + device1 + " }.lastOrder");
+    }
+
+    @Test
+    @DisplayName("Warranty counts from the workshop-local departure day")
+    void shouldCountWarrantyFromWorkshopDepartureDay() {
+        int orderId = fixtures.device(customerId, brandModelTypeId, technicianId, "ENTREGUE");
+        int deviceId = customerDeviceOf(orderId);
+        setOrderDates(orderId, "2026-09-08 09:56:00", "2026-09-10 21:30:00");
+        jdbcTemplate.update("UPDATE service_orders SET warranty_days = 30 WHERE id = ?", orderId);
+
+        JsonPath detail =
+                given().spec(getAuthenticatedSpec())
+                        .when()
+                        .get("/v1/customer-devices/{id}", deviceId)
+                        .then()
+                        .statusCode(HttpStatus.OK.value())
+                        .extract()
+                        .jsonPath();
+
+        assertThat(detail.getString("orders[0].warrantyUntil")).isEqualTo("2026-10-10");
+        assertThat(detail.getString("warrantyUntil")).isEqualTo("2026-10-10");
+    }
+
+    @Test
+    @DisplayName("Open order keeps departureDate and closedAt null on device endpoints")
+    void shouldReturnNullDepartureAndClosedAtForOpenOrder() {
+        int orderId = fixtures.device(customerId, brandModelTypeId, technicianId, "NOVO");
+        int deviceId = customerDeviceOf(orderId);
+
+        JsonPath detail =
+                given().spec(getAuthenticatedSpec())
+                        .when()
+                        .get("/v1/customer-devices/{id}", deviceId)
+                        .then()
+                        .statusCode(HttpStatus.OK.value())
+                        .extract()
+                        .jsonPath();
+
+        assertThat(detail.getString("orders[0].entryDate")).isEqualTo("2023-04-10T08:41:00");
+        assertThat(detail.getString("orders[0].departureDate")).isNull();
+        assertThat(detail.getString("orders[0].closedAt")).isNull();
+    }
+
+    private static void assertOrderDates(JsonPath json, String orderPath) {
+        assertThat(json.getString(orderPath + ".entryDate")).isEqualTo(ENTRY_LOCAL);
+        assertThat(json.getString(orderPath + ".departureDate")).isEqualTo(DEPARTURE_LOCAL);
+        assertThat(json.getString(orderPath + ".closedAt")).isEqualTo(DEPARTURE_LOCAL);
+    }
+
+    private static String orderPath(int orderId) {
+        return "orders.find { it.id == " + orderId + " }";
     }
 
     private int customerDeviceOf(int orderId) {
