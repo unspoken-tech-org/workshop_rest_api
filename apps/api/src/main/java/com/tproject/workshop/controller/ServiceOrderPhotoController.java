@@ -3,6 +3,7 @@ package com.tproject.workshop.controller;
 import com.tproject.workshop.config.openapi.ApiGlobalResponses;
 import com.tproject.workshop.dto.photo.PhotoUploadIntentRequest;
 import com.tproject.workshop.dto.photo.PhotoUploadIntentResponse;
+import com.tproject.workshop.dto.photo.ServiceOrderPhotoListResponse;
 import com.tproject.workshop.dto.photo.ServiceOrderPhotoResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -14,11 +15,14 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -141,4 +145,26 @@ public interface ServiceOrderPhotoController {
                                     "Technician deleting the photo; required for a confirmed photo")
                     @RequestParam(value = "technicianId", required = false)
                     Integer technicianId);
+
+    @Operation(
+            summary = "List photos",
+            description =
+                    "Confirmed photos (ENTRADA, DEFEITO, PRONTO, then createdAt, id) with presigned"
+                            + " GETs, plus the trail of deleted photos (most recent first). The"
+                            + " ETag covers photo ids/status and deletions, not the URLs: send it"
+                            + " back in If-None-Match to get 304 while nothing changed.")
+    @ApiGlobalResponses
+    @Parameter(
+            name = "If-None-Match",
+            in = ParameterIn.HEADER,
+            required = false,
+            schema = @Schema(type = "string"),
+            description = "ETag of a previous listing; equal answers 304 without body.")
+    @ApiResponse(responseCode = "200", description = "Photos of the order (ETag header set)")
+    @ApiResponse(responseCode = "304", description = "Not modified (ETag header set, no body)")
+    @GetMapping
+    ResponseEntity<ServiceOrderPhotoListResponse> list(
+            @Parameter(description = "Order id") @PathVariable("id") int id,
+            @Parameter(hidden = true) @RequestHeader(value = "If-None-Match", required = false)
+                    String ifNoneMatch);
 }

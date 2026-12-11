@@ -35,6 +35,11 @@ public class SwitchablePhotoStorage implements PhotoStorage {
 
     /** Uses a fresh bucket on the S3 test server and returns its name. */
     public String useS3() {
+        return useS3(clock);
+    }
+
+    /** As {@link #useS3()}, signing URLs with {@code signingClock} (e.g. to move the window). */
+    public String useS3(Clock signingClock) {
         String bucket = "photos-api-" + UUID.randomUUID().toString().substring(0, 12);
         S3TestServer.createBucket(bucket);
         switchTo(
@@ -52,7 +57,7 @@ public class SwitchablePhotoStorage implements PhotoStorage {
                                 null,
                                 null,
                                 null),
-                        clock));
+                        signingClock));
         return bucket;
     }
 
