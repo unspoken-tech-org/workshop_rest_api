@@ -10,9 +10,9 @@ import com.tproject.workshop.exception.NotFoundException;
 import com.tproject.workshop.model.ServiceOrderHistory;
 import com.tproject.workshop.model.ServiceOrderPhoto;
 import com.tproject.workshop.model.Technician;
+import com.tproject.workshop.repository.ServiceOrderHistoryRepository;
 import com.tproject.workshop.repository.ServiceOrderPhotoRepository;
 import com.tproject.workshop.repository.ServiceOrderRepository;
-import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -37,8 +37,8 @@ public class ServiceOrderPhotoQueryService {
 
     private final ServiceOrderRepository serviceOrderRepository;
     private final ServiceOrderPhotoRepository photoRepository;
+    private final ServiceOrderHistoryRepository historyRepository;
     private final ServiceOrderPhotoItemMapper itemMapper;
-    private final EntityManager entityManager;
 
     /** Result of a listing: {@code body} is null when the client's ETag still matches. */
     public record PhotoListing(String etag, ServiceOrderPhotoListResponse body) {
@@ -54,7 +54,9 @@ public class ServiceOrderPhotoQueryService {
         List<ServiceOrderPhoto> confirmed =
                 photoRepository.findByServiceOrderIdAndStatusOrderByCreatedAtAscIdAsc(
                         orderId, PhotoStatus.CONFIRMED);
-        List<ServiceOrderHistory> deletions = deletions(orderId);
+        List<ServiceOrderHistory> deletions =
+                historyRepository.findByOrderIdAndFieldNameWithTechnicianOrderByNewest(
+                        orderId, ServiceOrderHistoryFieldEnum.PHOTO_DELETED.getField());
         String etag = etag(confirmed, deletions);
         if (matches(ifNoneMatch, etag)) {
             return new PhotoListing(etag, null);
@@ -73,20 +75,6 @@ public class ServiceOrderPhotoQueryService {
                         deletions.stream()
                                 .map(ServiceOrderPhotoQueryService::toDeletion)
                                 .toList()));
-    }
-
-    private List<ServiceOrderHistory> deletions(int orderId) {
-        return entityManager
-                .createQuery(
-                        """
-                        SELECT h FROM ServiceOrderHistory h LEFT JOIN FETCH h.technician
-                        WHERE h.device.id = :orderId AND h.fieldName = :field
-                        ORDER BY h.historyDate DESC, h.id DESC
-                        """,
-                        ServiceOrderHistory.class)
-                .setParameter("orderId", orderId)
-                .setParameter("field", ServiceOrderHistoryFieldEnum.PHOTO_DELETED.getField())
-                .getResultList();
     }
 
     // history_date is a local workshop timestamp (timestamp without time zone).
