@@ -7,14 +7,18 @@ import static com.tproject.workshop.architecture.ArchUnitSupport.PRODUCTION_CLAS
 import static com.tproject.workshop.architecture.ArchUnitSupport.freeze;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.JavaMethodCall;
 import com.tproject.workshop.exception.DomainException;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityManager;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -142,5 +146,22 @@ class ProductionArchitectureTest {
     @Test
     void shouldUsePluralUtilsPackageInsteadOfUtil() {
         freeze(noClasses().should().resideInAPackage("..util..")).check(PRODUCTION_CLASSES);
+    }
+
+    @Test
+    void entityManagerQueriesShouldLiveInRepositories() {
+        Set<String> queryMethods = Set.of("createQuery", "createNativeQuery", "createNamedQuery");
+        noClasses()
+                .that()
+                .resideOutsideOfPackage("..repository..")
+                .should()
+                .callMethodWhere(
+                        DescribedPredicate.describe(
+                                "EntityManager query method (createQuery/createNativeQuery/createNamedQuery)",
+                                (JavaMethodCall call) ->
+                                        call.getTargetOwner().isEquivalentTo(EntityManager.class)
+                                                && queryMethods.contains(call.getName())))
+                .because("JPQL and native queries must live in repository classes, not services")
+                .check(PRODUCTION_CLASSES);
     }
 }

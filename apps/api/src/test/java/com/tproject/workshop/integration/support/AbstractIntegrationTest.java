@@ -17,7 +17,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestExecutionListeners;
 import org.springframework.test.context.TestExecutionListeners.MergeMode;
 
-@Import({TestcontainersConfig.class, WhatsAppTestConfig.class})
+@Import({TestcontainersConfig.class, WhatsAppTestConfig.class, PhotoStorageTestConfig.class})
 @ActiveProfiles("test")
 @Tag("integration")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)

@@ -10,8 +10,15 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableScheduling
 public class IdempotencyConfig {
 
-    /** Paths (POST) that honour {@code Idempotency-Key}. Add new endpoints here. */
-    static final String[] IDEMPOTENT_PATHS = {"/v1/payment", "/v1/service-orders"};
+    /**
+     * Paths (POST) that honour {@code Idempotency-Key}. Add new endpoints here. Servlet patterns:
+     * an exact path, or a {@code /*} prefix that matches every sub-path ({@code
+     * /v1/service-orders/*} covers {@code /v1/service-orders/{id}/photos}). The key is scoped by
+     * principal and request URI, so sub-paths never share stored responses.
+     */
+    static final String[] IDEMPOTENT_PATHS = {
+        "/v1/payment", "/v1/service-orders", "/v1/service-orders/*"
+    };
 
     /** After the Spring Security chain (order -100), so the principal is already set. */
     private static final int ORDER_AFTER_SECURITY = -50;

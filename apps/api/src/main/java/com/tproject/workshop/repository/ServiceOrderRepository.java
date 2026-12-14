@@ -64,6 +64,16 @@ public interface ServiceOrderRepository extends JpaRepository<ServiceOrder, Inte
 
     List<ServiceOrder> findByCustomerDeviceIdIn(List<Integer> customerDeviceIds);
 
+    /**
+     * Status of the order, locking its row ({@code SELECT ... FOR UPDATE}) until the transaction
+     * ends. Serializes writes that depend on a per-order count (the photo limit) without touching
+     * the aggregate or its {@code @Version}.
+     */
+    @Query(
+            value = "SELECT device_status FROM service_orders WHERE id = :orderId FOR UPDATE",
+            nativeQuery = true)
+    Optional<String> lockStatusById(@Param("orderId") int orderId);
+
     @Modifying
     @Query("UPDATE ServiceOrder d SET d.lastViewedAt = :lastViewedAt WHERE d.id = :deviceId")
     int updateLastViewedAt(

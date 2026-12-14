@@ -28,7 +28,9 @@ class CorsConfigurationTest {
                         "Content-Type",
                         "X-API-Key",
                         "X-Request-Id",
-                        "Idempotency-Key");
+                        "Idempotency-Key",
+                        "If-None-Match");
+        assertThat(properties.getExposedHeaders()).containsExactly("X-Request-Id", "ETag");
         assertThat(properties.isAllowCredentials()).isFalse();
     }
 
@@ -76,6 +78,30 @@ class CorsConfigurationTest {
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         assertThat(response.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN)).isNull();
+    }
+
+    @Test
+    void shouldAllowIfNoneMatchAndExposeETag_whenOriginIsListed() throws IOException {
+        CorsProperties properties = new CorsProperties();
+        properties.setAllowedOrigins(List.of("http://127.0.0.1:8081"));
+        CorsConfiguration config = configFor(properties);
+
+        MockHttpServletResponse response =
+                preflight(config, "http://127.0.0.1:8081", "Authorization, If-None-Match");
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+        assertThat(response.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_HEADERS))
+                .containsIgnoringCase("If-None-Match");
+
+        MockHttpServletRequest get = new MockHttpServletRequest("GET", PATH);
+        get.setScheme("https");
+        get.setServerName("api.eletroluk.com");
+        get.setServerPort(443);
+        get.addHeader(HttpHeaders.ORIGIN, "http://127.0.0.1:8081");
+        MockHttpServletResponse actual = new MockHttpServletResponse();
+        new DefaultCorsProcessor().processRequest(config, get, actual);
+        assertThat(actual.getHeader(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS))
+                .containsIgnoringCase("ETag");
     }
 
     private static CorsConfiguration configFor(CorsProperties properties) {

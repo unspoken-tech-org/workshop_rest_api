@@ -176,6 +176,16 @@ services:
       WHATSAPP_PROVIDER: ${WHATSAPP_PROVIDER:-waha}
       WAHA_BASE_URL: http://waha:3000
       WAHA_SESSION: ${WAHA_SESSION:-default}
+      # Fotos da OS (bucket S3-compatível). Valores não secretos vindos do .env do deploy
+      # (variables do Environment); sem eles a API sobe com o armazenamento desligado.
+      # Trocar de bucket ou de provedor é só mudar estas variáveis e reiniciar.
+      APP_PHOTOS_STORAGE_ENABLED: ${PHOTOS_STORAGE_ENABLED:-false}
+      APP_PHOTOS_STORAGE_ENDPOINT: ${PHOTOS_STORAGE_ENDPOINT:-}
+      APP_PHOTOS_STORAGE_BUCKET: ${PHOTOS_STORAGE_BUCKET:-}
+      APP_PHOTOS_STORAGE_REGION: ${PHOTOS_STORAGE_REGION:-auto}
+      APP_PHOTOS_STORAGE_PATH_STYLE: ${PHOTOS_STORAGE_PATH_STYLE:-true}
+      APP_PHOTOS_STORAGE_CHUNKED_ENCODING: ${PHOTOS_STORAGE_CHUNKED_ENCODING:-false}
+      APP_PHOTOS_STORAGE_CHECKSUM_VALIDATION: ${PHOTOS_STORAGE_CHECKSUM_VALIDATION:-when-required}
       TZ: America/Sao_Paulo
     secrets:
       - source: db_password
@@ -185,6 +195,12 @@ services:
       # /run/secrets/WAHA_API_KEY entra pelo configtree, como os dois acima.
       - source: waha_api_key
         target: WAHA_API_KEY
+      # Credenciais do bucket de fotos: /run/secrets/APP_PHOTOS_STORAGE_* entram pelo
+      # configtree, nunca por variável de ambiente (o inspect do container é coletado).
+      - source: photos_storage_access_key
+        target: APP_PHOTOS_STORAGE_ACCESS_KEY
+      - source: photos_storage_secret_key
+        target: APP_PHOTOS_STORAGE_SECRET_KEY
     volumes:
       - ./config/keys:/app/config/keys:ro
     healthcheck:
@@ -239,6 +255,11 @@ secrets:
   # Chave em claro que a API envia ao WAHA em X-Api-Key; o WAHA guarda só o hash.
   waha_api_key:
     file: ./config/secrets/waha_api_key
+  # Credenciais do bucket de fotos (vazias enquanto o armazenamento estiver desligado).
+  photos_storage_access_key:
+    file: ./config/secrets/photos_storage_access_key
+  photos_storage_secret_key:
+    file: ./config/secrets/photos_storage_secret_key
 
 networks:
   workshop-network:

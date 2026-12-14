@@ -54,6 +54,24 @@ class DomainExceptionTest {
         assertThat(response.getBody().getDetail()).doesNotContain("marca: test");
     }
 
+    @Test
+    void shouldMapPhotoStorageFailureTo502WithoutLeakingDetails() {
+        ServletWebRequest req =
+                new ServletWebRequest(new MockHttpServletRequest("POST", "/v1/photos"));
+
+        ResponseEntity<ProblemDetail> response =
+                handler.handleDomainException(
+                        PhotoStorageUnavailableException.failed(
+                                "head", new IllegalStateException("bucket internals")),
+                        req);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().getProperties())
+                .containsEntry("code", "photo-storage.unavailable");
+        assertThat(response.getBody().getDetail()).doesNotContain("bucket internals");
+    }
+
     private void assertHandled(DomainException ex, ErrorCode expected, ServletWebRequest req) {
         ResponseEntity<ProblemDetail> response = handler.handleDomainException(ex, req);
 
