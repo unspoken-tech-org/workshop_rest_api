@@ -16,6 +16,8 @@ public record ServiceOrderQuery(
         List<Integer> deviceBrands,
         LocalDate initialEntryDate,
         LocalDate finalEntryDate,
+        LocalDate initialDepartureDate,
+        LocalDate finalDepartureDate,
         Integer page,
         Integer size,
         String sort,
@@ -23,7 +25,11 @@ public record ServiceOrderQuery(
                         description =
                                 "Operational alert filter (same thresholds as"
                                         + " GET /v1/service-orders/statistics)",
-                        allowableValues = {"READY_AWAITING_PICKUP", "WITHOUT_CONTACT"})
+                        allowableValues = {
+                            "READY_AWAITING_PICKUP",
+                            "WITHOUT_CONTACT",
+                            "NEEDS_ATTENTION"
+                        })
                 String alert) {
 
     public ServiceOrderQuery {

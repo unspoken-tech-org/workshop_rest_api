@@ -38,7 +38,7 @@ class PageResponseTest {
         ServiceOrderQuery query =
                 new ServiceOrderQuery(
                         null, null, null, null, null, null, null, null, null, null, null, null,
-                        null);
+                        null, null, null);
 
         assertThat(param.query()).isNull();
         assertThat(param.page()).isEqualTo(PageBounds.DEFAULT_PAGE);

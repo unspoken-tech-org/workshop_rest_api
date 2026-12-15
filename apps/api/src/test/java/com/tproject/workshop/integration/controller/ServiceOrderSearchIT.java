@@ -291,6 +291,88 @@ class ServiceOrderSearchIT extends AbstractIntegrationTest {
                     .isEmpty();
         }
 
+        @Test
+        @DisplayName("Filters by the departure date range, both bounds included")
+        void shouldFilterByDepartureDateRange_whenBothBoundsAreGiven() {
+            jdbcTemplate.update(
+                    "UPDATE service_orders SET departure_date = '2024-06-01 10:00:00' WHERE id = ?",
+                    mariaOrder);
+            jdbcTemplate.update(
+                    "UPDATE service_orders SET departure_date = '2024-06-30 23:59:00' WHERE id = ?",
+                    joaoOrder);
+            jdbcTemplate.update(
+                    "UPDATE service_orders SET departure_date = '2024-05-31 23:59:59' WHERE id = ?",
+                    alfonsoOrder);
+            jdbcTemplate.update(
+                    "UPDATE service_orders SET departure_date = '2024-07-01 00:00:00' WHERE id = ?",
+                    percentOrder);
+
+            jdbcTemplate.update(
+                    "UPDATE service_orders SET device_status = 'ENTREGUE' WHERE id = ?",
+                    underscoreOrder);
+            jdbcTemplate.update(
+                    "INSERT INTO service_order_history (id_service_order, field_name, old_value,"
+                            + " new_value, history_date) VALUES (?, 'device_status',"
+                            + " 'EM_ANDAMENTO', 'ENTREGUE', '2024-06-15 12:00:00'::timestamp)",
+                    underscoreOrder);
+            jdbcTemplate.update(
+                    "UPDATE service_orders SET device_status = 'DESCARTADO' WHERE id = ?",
+                    backslashOrder);
+            jdbcTemplate.update(
+                    "INSERT INTO service_order_history (id_service_order, field_name, old_value,"
+                            + " new_value, history_date) VALUES (?, 'device_status',"
+                            + " 'EM_ANDAMENTO', 'DESCARTADO', '2024-06-20 12:00:00'::timestamp)",
+                    backslashOrder);
+
+            assertThat(
+                            filtered(
+                                            Map.of(
+                                                    "initialDepartureDate", "2024-06-01",
+                                                    "finalDepartureDate", "2024-06-30"))
+                                    .getList("content.id", Integer.class))
+                    .containsExactlyInAnyOrder(
+                            mariaOrder, joaoOrder, underscoreOrder, backslashOrder);
+            assertThat(
+                            filtered(Map.of("initialDepartureDate", "2024-07-01"))
+                                    .getList("content.id", Integer.class))
+                    .containsExactly(percentOrder);
+            assertThat(
+                            filtered(Map.of("finalDepartureDate", "2024-05-31"))
+                                    .getList("content.id", Integer.class))
+                    .containsExactly(alfonsoOrder);
+        }
+
+        @Test
+        @DisplayName("Filters the attention alert by open urgent or revision orders")
+        void shouldFilterByNeedsAttentionAlert_whenTheAlertIsGiven() {
+            int urgentOnly = mariaOrder;
+            jdbcTemplate.update(
+                    "UPDATE service_orders SET has_urgency = true WHERE id = ?", urgentOnly);
+            int revisionOnly = joaoOrder;
+            jdbcTemplate.update(
+                    "UPDATE service_orders SET is_revision = true WHERE id = ?", revisionOnly);
+            int urgentRevision = alfonsoOrder;
+            jdbcTemplate.update(
+                    "UPDATE service_orders SET has_urgency = true, is_revision = true WHERE id = ?",
+                    urgentRevision);
+            int normalOpen = numericCnpjOrder;
+            int closedRevision = percentOrder;
+            jdbcTemplate.update(
+                    "UPDATE service_orders SET device_status = 'ENTREGUE', is_revision = true"
+                            + " WHERE id = ?",
+                    closedRevision);
+
+            assertThat(
+                            filtered(Map.of("alert", "NEEDS_ATTENTION"))
+                                    .getList("content.id", Integer.class))
+                    .containsExactlyInAnyOrder(urgentOnly, revisionOnly, urgentRevision)
+                    .doesNotContain(normalOpen, closedRevision);
+            assertThat(
+                            filtered(Map.of("alert", "needs_attention"))
+                                    .getList("content.id", Integer.class))
+                    .containsExactlyInAnyOrder(urgentOnly, revisionOnly, urgentRevision);
+        }
+
         private Map<String, Object> idsOf(int orderId) {
             return jdbcTemplate.queryForMap(
                     "SELECT bmt.id_brand, bmt.id_type FROM service_orders d"

@@ -6,7 +6,8 @@ import java.util.Locale;
 /** Optional alerts of the service order list ({@code GET /v1/service-orders?alert=...}). */
 public enum ServiceOrderAlertEnum {
     READY_AWAITING_PICKUP,
-    WITHOUT_CONTACT;
+    WITHOUT_CONTACT,
+    NEEDS_ATTENTION;
 
     /**
      * Canonical name of {@code value}, or {@code null} when the filter is absent. Case-insensitive
@@ -20,7 +21,8 @@ public enum ServiceOrderAlertEnum {
             return valueOf(value.trim().toUpperCase(Locale.ROOT)).name();
         } catch (IllegalArgumentException e) {
             throw new BadRequestException(
-                    "Alerta inválido: %s (use READY_AWAITING_PICKUP ou WITHOUT_CONTACT)", value);
+                    "Alerta inválido: %s (use READY_AWAITING_PICKUP, WITHOUT_CONTACT ou NEEDS_ATTENTION)",
+                    value);
         }
     }
 }
