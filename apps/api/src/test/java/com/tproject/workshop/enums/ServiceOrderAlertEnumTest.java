@@ -17,12 +17,14 @@ class ServiceOrderAlertEnumTest {
         assertThat(ServiceOrderAlertEnum.normalize("READY_AWAITING_PICKUP"))
                 .isEqualTo("READY_AWAITING_PICKUP");
         assertThat(ServiceOrderAlertEnum.normalize("WITHOUT_CONTACT")).isEqualTo("WITHOUT_CONTACT");
+        assertThat(ServiceOrderAlertEnum.normalize("NEEDS_ATTENTION")).isEqualTo("NEEDS_ATTENTION");
     }
 
     @ParameterizedTest
     @CsvSource({
         "ready_awaiting_pickup,READY_AWAITING_PICKUP",
         "Without_Contact,WITHOUT_CONTACT",
+        "needs_attention,NEEDS_ATTENTION",
         "'  READY_AWAITING_PICKUP  ',READY_AWAITING_PICKUP"
     })
     void shouldNormalizeAlert_whenItIsKnownIgnoringCaseAndSpaces(String alert, String expected) {
@@ -41,6 +43,7 @@ class ServiceOrderAlertEnumTest {
         assertThatThrownBy(() -> ServiceOrderAlertEnum.normalize("DISCARD_NOTICE"))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("READY_AWAITING_PICKUP")
-                .hasMessageContaining("WITHOUT_CONTACT");
+                .hasMessageContaining("WITHOUT_CONTACT")
+                .hasMessageContaining("NEEDS_ATTENTION");
     }
 }

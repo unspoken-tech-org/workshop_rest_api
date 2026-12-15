@@ -80,6 +80,14 @@ public class ServiceOrderRepositoryJdbcImpl implements ServiceOrderRepositoryJdb
                                 toSqlDate(query.initialEntryDate()),
                                 Types.DATE)
                         .addValue("FINAL_ENTRY_DATE", toSqlDate(query.finalEntryDate()), Types.DATE)
+                        .addValue(
+                                "INITIAL_DEPARTURE_DATE",
+                                toSqlDate(query.initialDepartureDate()),
+                                Types.DATE)
+                        .addValue(
+                                "FINAL_DEPARTURE_DATE",
+                                toSqlDate(query.finalDepartureDate()),
+                                Types.DATE)
                         .addValue("ALERT", alert, Types.VARCHAR)
                         .addValue("READY_DAYS", readyDays, Types.INTEGER)
                         .addValue("NO_CONTACT_DAYS", noContactDays, Types.INTEGER)

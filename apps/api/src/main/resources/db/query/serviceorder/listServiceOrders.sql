@@ -48,6 +48,26 @@ WHERE (COALESCE(array_length(:STATUS::text[], 1), 0) = 0 OR o.device_status = AN
   AND (COALESCE(array_length(:DEVICE_BRANDS::int[], 1), 0) = 0 OR b.id = ANY(:DEVICE_BRANDS::int[]))
   AND (:INITIAL_ENTRY_DATE::date IS NULL OR o.entry_date >= :INITIAL_ENTRY_DATE::date)
   AND (:FINAL_ENTRY_DATE::date IS NULL OR o.entry_date < :FINAL_ENTRY_DATE::date + 1)
+  AND (:INITIAL_DEPARTURE_DATE::date IS NULL
+       OR (o.device_status IN ('ENTREGUE', 'DESCARTADO')
+           AND COALESCE(
+                  o.departure_date::date,
+                  (SELECT MAX(h.history_date)::date
+                   FROM service_order_history h
+                   WHERE h.id_service_order = o.id
+                     AND h.field_name = 'device_status'
+                     AND h.new_value IN ('ENTREGUE', 'DESCARTADO'))
+              ) >= :INITIAL_DEPARTURE_DATE::date))
+  AND (:FINAL_DEPARTURE_DATE::date IS NULL
+       OR (o.device_status IN ('ENTREGUE', 'DESCARTADO')
+           AND COALESCE(
+                  o.departure_date::date,
+                  (SELECT MAX(h.history_date)::date
+                   FROM service_order_history h
+                   WHERE h.id_service_order = o.id
+                     AND h.field_name = 'device_status'
+                     AND h.new_value IN ('ENTREGUE', 'DESCARTADO'))
+              ) <= :FINAL_DEPARTURE_DATE::date))
   AND (:ALERT::text IS NULL
        OR (:ALERT::text = 'READY_AWAITING_PICKUP'
            AND o.device_status = 'PRONTO'
@@ -69,7 +89,10 @@ WHERE (COALESCE(array_length(:STATUS::text[], 1), 0) = 0 OR o.device_status = AN
                     WHERE cc.id_service_order = o.id
                       AND cc.delivery_status <> 'FAILED'),
                    o.entry_date)
-               < CURRENT_TIMESTAMP - make_interval(days => :NO_CONTACT_DAYS::int)))
+               < CURRENT_TIMESTAMP - make_interval(days => :NO_CONTACT_DAYS::int))
+       OR (:ALERT::text = 'NEEDS_ATTENTION'
+           AND o.device_status NOT IN ('ENTREGUE', 'DESCARTADO')
+           AND (o.has_urgency = TRUE OR o.is_revision = TRUE)))
   AND (:ORDER_ID::int IS NULL OR o.id = :ORDER_ID::int)
   AND (:CUSTOMER_DEVICE_ID::int IS NULL OR cd.id = :CUSTOMER_DEVICE_ID::int)
   AND (:PHONE_SUFFIX::text IS NULL

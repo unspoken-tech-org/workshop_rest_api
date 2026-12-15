@@ -319,6 +319,32 @@ class ServiceOrderControllerIT extends AbstractIntegrationTest {
         }
 
         @Test
+        void shouldFilterByNeedsAttentionAlert() {
+            int urgentOnly = order("NOVO");
+            jdbcTemplate.update(
+                    "UPDATE service_orders SET has_urgency = true WHERE id = ?", urgentOnly);
+            int revisionOnly = order("EM_ANDAMENTO");
+            jdbcTemplate.update(
+                    "UPDATE service_orders SET is_revision = true WHERE id = ?", revisionOnly);
+            int urgentRevision = order("AGUARDANDO");
+            jdbcTemplate.update(
+                    "UPDATE service_orders SET has_urgency = true, is_revision = true WHERE id = ?",
+                    urgentRevision);
+            order("NOVO");
+            int closedRevision = order("ENTREGUE");
+            jdbcTemplate.update(
+                    "UPDATE service_orders SET is_revision = true WHERE id = ?", closedRevision);
+            int discardedUrgent = order("DESCARTADO");
+            jdbcTemplate.update(
+                    "UPDATE service_orders SET has_urgency = true WHERE id = ?", discardedUrgent);
+
+            assertThat(alertIds("NEEDS_ATTENTION"))
+                    .containsExactlyInAnyOrder(urgentOnly, revisionOnly, urgentRevision);
+            assertThat(alertIds("needs_attention"))
+                    .containsExactlyInAnyOrder(urgentOnly, revisionOnly, urgentRevision);
+        }
+
+        @Test
         void shouldFindByOrderAndDeviceCodes() {
             JsonPath created = post(newDeviceBody(), HttpStatus.CREATED);
             int id = created.getInt("id");
