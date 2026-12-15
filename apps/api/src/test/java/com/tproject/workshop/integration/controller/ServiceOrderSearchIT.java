@@ -295,17 +295,29 @@ class ServiceOrderSearchIT extends AbstractIntegrationTest {
         @DisplayName("Filters by the departure date range, both bounds included")
         void shouldFilterByDepartureDateRange_whenBothBoundsAreGiven() {
             jdbcTemplate.update(
-                    "UPDATE service_orders SET departure_date = '2024-06-01 10:00:00' WHERE id = ?",
+                    "UPDATE service_orders SET device_status = 'ENTREGUE', departure_date ="
+                            + " '2024-06-01 10:00:00' WHERE id = ?",
                     mariaOrder);
             jdbcTemplate.update(
-                    "UPDATE service_orders SET departure_date = '2024-06-30 23:59:00' WHERE id = ?",
+                    "UPDATE service_orders SET device_status = 'ENTREGUE', departure_date ="
+                            + " '2024-06-30 23:59:00' WHERE id = ?",
                     joaoOrder);
             jdbcTemplate.update(
-                    "UPDATE service_orders SET departure_date = '2024-05-31 23:59:59' WHERE id = ?",
+                    "UPDATE service_orders SET device_status = 'DESCARTADO', departure_date ="
+                            + " '2024-05-31 23:59:59' WHERE id = ?",
                     alfonsoOrder);
             jdbcTemplate.update(
-                    "UPDATE service_orders SET departure_date = '2024-07-01 00:00:00' WHERE id = ?",
+                    "UPDATE service_orders SET device_status = 'ENTREGUE', departure_date ="
+                            + " '2024-07-01 00:00:00' WHERE id = ?",
                     percentOrder);
+
+            // Reopened order (undoClose): status is open, departure_date is NULL,
+            // but service_order_history still retains the prior ENTREGUE entry.
+            jdbcTemplate.update(
+                    "INSERT INTO service_order_history (id_service_order, field_name, old_value,"
+                            + " new_value, history_date) VALUES (?, 'device_status',"
+                            + " 'EM_ANDAMENTO', 'ENTREGUE', '2024-06-18 12:00:00'::timestamp)",
+                    numericCnpjOrder);
 
             jdbcTemplate.update(
                     "UPDATE service_orders SET device_status = 'ENTREGUE' WHERE id = ?",
@@ -331,7 +343,8 @@ class ServiceOrderSearchIT extends AbstractIntegrationTest {
                                                     "finalDepartureDate", "2024-06-30"))
                                     .getList("content.id", Integer.class))
                     .containsExactlyInAnyOrder(
-                            mariaOrder, joaoOrder, underscoreOrder, backslashOrder);
+                            mariaOrder, joaoOrder, underscoreOrder, backslashOrder)
+                    .doesNotContain(numericCnpjOrder);
             assertThat(
                             filtered(Map.of("initialDepartureDate", "2024-07-01"))
                                     .getList("content.id", Integer.class))
