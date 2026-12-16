@@ -13,11 +13,11 @@ WORKS-xx
 ## Impacted E2E (required)
 
 <!--
-`e2e-maestro` flows affected by removed/changed endpoints, payload fields, error codes,
+`workshop-e2e-stack` flows affected by removed/changed endpoints, payload fields, error codes,
 or seed data, or `none` with justification. Do not fix E2E flows in this PR: affected
 flows belong in the Module's E2E task.
 For changed endpoints/fields (when not covered by `e2e-impactado.sh`):
-  grep -rn "<endpoint or field>" ../e2e-maestro/flows/
+  grep -rn "<endpoint or field>" ../workshop-e2e-stack/flows/
 -->
 
 - Affected flows: <!-- e.g. `f30_example.yaml` (`GET /api/...`, response field `x`) | none — reason -->
