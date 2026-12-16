@@ -27,6 +27,6 @@ WHERE
       )
     )
 ORDER BY
-    c.name ASC,
+    LOWER(immutable_unaccent(c.name)) ASC,
     c.id ASC
 LIMIT :PAGE_SIZE OFFSET :OFFSET;

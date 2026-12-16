@@ -20,5 +20,5 @@ WHERE (:EXCLUDE_CUSTOMER_ID IS NULL OR c.id <> :EXCLUDE_CUSTOMER_ID)
             AND regexp_replace(p.number, '\D', '', 'g') LIKE '%' || :DIGITS || '%'
       )
   )
-ORDER BY c."name" ASC, c.id ASC
+ORDER BY LOWER(immutable_unaccent(c."name")) ASC, c.id ASC
 LIMIT :PAGE_SIZE OFFSET :OFFSET

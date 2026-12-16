@@ -101,7 +101,7 @@ ORDER BY
     END ASC NULLS LAST,
     CASE WHEN :ORDER_BY_DIRECTION = 'ASC' THEN
         CASE :ORDER_BY_FIELD
-            WHEN 'name'  THEN c.name
+            WHEN 'name'  THEN LOWER(immutable_unaccent(c.name))
             WHEN 'email' THEN c.email
             WHEN 'cpf'   THEN c.cpf
             WHEN 'id'    THEN lpad(c.id::text, 12, '0')
@@ -109,12 +109,12 @@ ORDER BY
     END ASC,
     CASE WHEN :ORDER_BY_DIRECTION = 'DESC' THEN
         CASE :ORDER_BY_FIELD
-            WHEN 'name'  THEN c.name
+            WHEN 'name'  THEN LOWER(immutable_unaccent(c.name))
             WHEN 'email' THEN c.email
             WHEN 'cpf'   THEN c.cpf
             WHEN 'id'    THEN lpad(c.id::text, 12, '0')
         END
     END DESC,
-    c.name ASC,
+    LOWER(immutable_unaccent(c.name)) ASC,
     c.id ASC
 LIMIT :PAGE_SIZE OFFSET :OFFSET

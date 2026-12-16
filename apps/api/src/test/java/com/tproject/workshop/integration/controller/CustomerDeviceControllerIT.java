@@ -394,6 +394,66 @@ class CustomerDeviceControllerIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("Lookup by digits sorts matching customers ignoring accents and case")
+    void shouldSortLookupByDigitsIgnoringAccentsAndCase_whenSeveralCustomersMatch() {
+        int erica = fixtures.customer("Érica Lima", "52998224725", "feminino", "erica@example.com");
+        int zuleica =
+                fixtures.customer(
+                        "Zuleica Costa", "11144477735", "feminino", "zuleica@example.com");
+        int ana = fixtures.customer("Ana Souza", "75386544020", "feminino", "ana@example.com");
+        int beatriz =
+                fixtures.customer(
+                        "beatriz Costa", "46203912042", "feminino", "beatriz@example.com");
+        fixtures.customerPhone(erica, "11987654321", true, "Celular");
+        fixtures.customerPhone(zuleica, "21987654321", true, "Celular");
+        fixtures.customerPhone(ana, "31987654321", true, "Celular");
+        fixtures.customerPhone(beatriz, "41987654321", true, "Celular");
+
+        JsonPath result =
+                given().spec(getAuthenticatedSpec())
+                        .queryParam("q", "9876543")
+                        .when()
+                        .get("/v1/customers/lookup")
+                        .then()
+                        .statusCode(HttpStatus.OK.value())
+                        .extract()
+                        .jsonPath();
+
+        assertThat(result.getLong("totalElements")).isEqualTo(4L);
+        assertThat(result.getList("content.name", String.class))
+                .containsExactly("Ana Souza", "beatriz Costa", "Érica Lima", "Zuleica Costa");
+        assertThat(result.getList("content.customerId", Integer.class))
+                .containsExactly(ana, beatriz, erica, zuleica);
+    }
+
+    @Test
+    @DisplayName("Lookup by text breaks a relevance tie by the accent and case insensitive name")
+    void shouldBreakLookupByTextRelevanceTie_byAccentAndCaseInsensitiveName() {
+        int accented =
+                fixtures.customer(
+                        "Érica Lima Alves", "52998224725", "feminino", "erica.alves@example.com");
+        int lower =
+                fixtures.customer(
+                        "erica lima Souza", "11144477735", "feminino", "erica.souza@example.com");
+
+        JsonPath result =
+                given().spec(getAuthenticatedSpec())
+                        .queryParam("q", "erica lima")
+                        .when()
+                        .get("/v1/customers/lookup")
+                        .then()
+                        .statusCode(HttpStatus.OK.value())
+                        .extract()
+                        .jsonPath();
+
+        assertThat(result.getLong("totalElements")).isEqualTo(2L);
+        assertThat(result.getList("content.name", String.class))
+                .containsExactly("Érica Lima Alves", "erica lima Souza");
+        assertThat(result.getList("content.customerId", Integer.class))
+                .containsExactly(accented, lower);
+    }
+
+    @Test
     @DisplayName("Order dates on list, detail, and PATCH are workshop local time without offset")
     void shouldReturnOrderDatesInWorkshopLocalTimeWithoutOffset() {
         int orderId = fixtures.device(customerId, brandModelTypeId, technicianId, "ENTREGUE");

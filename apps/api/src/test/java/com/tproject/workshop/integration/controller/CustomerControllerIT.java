@@ -193,6 +193,79 @@ class CustomerControllerIT extends AbstractIntegrationTest {
                 .containsExactly("Paula", "Ana Paula Souza");
     }
 
+    @Test
+    @DisplayName("Sorts by name ignoring accents and case, ascending and descending")
+    void shouldSortByNameIgnoringAccentsAndCase_whenOrderingByName() {
+        IntegrationFixtures fixtures = new IntegrationFixtures(jdbcTemplate, context);
+        int ericaId =
+                fixtures.customer("Érica Lima", "52998224725", "feminino", "erica@example.com");
+        int beatrizId =
+                fixtures.customer(
+                        "beatriz Souza", "11144477735", "feminino", "beatriz@example.com");
+
+        JsonPath asc = search(Map.of("ordenation", ordenation("name", "ASC")), HttpStatus.OK);
+        JsonPath desc = search(Map.of("ordenation", ordenation("name", "DESC")), HttpStatus.OK);
+
+        List<String> ascNames = List.of(ALFONSO, "beatriz Souza", "Érica Lima", JOAO, LUCAS, MARIA);
+        List<String> descNames = new ArrayList<>(ascNames);
+        java.util.Collections.reverse(descNames);
+        assertThat(asc.getList("content.name", String.class)).containsExactlyElementsOf(ascNames);
+        assertThat(asc.getList("content.id", Integer.class))
+                .containsExactly(alfonsoId, beatrizId, ericaId, joaoId, lucasId, mariaId);
+        assertThat(desc.getList("content.name", String.class)).containsExactlyElementsOf(descNames);
+    }
+
+    @Test
+    @DisplayName("Paging by name keeps equal keys together with ties by ascending id")
+    void shouldPaginateByNameIgnoringAccentsAndCase_whenNamesDifferOnlyByAccentOrCase() {
+        IntegrationFixtures fixtures = new IntegrationFixtures(jdbcTemplate, context);
+        int ericaAccented =
+                fixtures.customer("Érica Lima", "52998224725", "feminino", "erica1@example.com");
+        int ericaLower =
+                fixtures.customer("erica lima", "11144477735", "feminino", "erica2@example.com");
+        int ericaPlain =
+                fixtures.customer("Erica Lima", "75386544020", "feminino", "erica3@example.com");
+        List<Integer> tiedIds = List.of(ericaAccented, ericaLower, ericaPlain);
+        List<Integer> tiedIdsAsc = tiedIds.stream().sorted().toList();
+
+        List<Integer> ascIds = walkNamePages("ASC", 2);
+        List<Integer> descIds = walkNamePages("DESC", 2);
+
+        assertThat(ascIds)
+                .hasSize(7)
+                .doesNotHaveDuplicates()
+                .containsExactlyInAnyOrder(
+                        alfonsoId, lucasId, mariaId, joaoId, ericaAccented, ericaLower, ericaPlain);
+        assertThat(descIds)
+                .hasSize(7)
+                .doesNotHaveDuplicates()
+                .containsExactlyInAnyOrder(
+                        alfonsoId, lucasId, mariaId, joaoId, ericaAccented, ericaLower, ericaPlain);
+        assertThat(ascIds.stream().filter(tiedIds::contains).toList()).isEqualTo(tiedIdsAsc);
+        assertThat(descIds.stream().filter(tiedIds::contains).toList()).isEqualTo(tiedIdsAsc);
+    }
+
+    @Test
+    @DisplayName("Keeps name relevance ahead of name ordering")
+    void shouldKeepNameRelevanceAheadOfNameOrder_whenOrderingByName() {
+        IntegrationFixtures fixtures = new IntegrationFixtures(jdbcTemplate, context);
+        int lessRelevantId =
+                fixtures.customer(
+                        "Ana Paula Souza", "52998224725", "feminino", "ana.paula@example.com");
+        int moreRelevantId =
+                fixtures.customer("Paula", "11144477735", "feminino", "paula@example.com");
+
+        JsonPath body =
+                search(
+                        Map.of("searchName", "Paula", "ordenation", ordenation("name", "ASC")),
+                        HttpStatus.OK);
+
+        assertThat(body.getList("content.id", Integer.class))
+                .containsExactly(moreRelevantId, lessRelevantId);
+        assertThat(body.getList("content.name", String.class))
+                .containsExactly("Paula", "Ana Paula Souza");
+    }
+
     @ParameterizedTest(name = "{0}=\"{1}\" -> {2}")
     @CsvSource(
             delimiter = '|',
@@ -1020,6 +1093,35 @@ class CustomerControllerIT extends AbstractIntegrationTest {
         for (int page = 0; page < totalPages; page++) {
             JsonPath body = searchById(direction, page, 2);
             assertThat(body.getInt("size")).isEqualTo(2);
+            ids.addAll(body.getList("content.id", Integer.class));
+        }
+        return ids;
+    }
+
+    private List<Integer> walkNamePages(String direction, int size) {
+        JsonPath first =
+                search(
+                        Map.of(
+                                "page",
+                                0,
+                                "size",
+                                size,
+                                "ordenation",
+                                ordenation("name", direction)),
+                        HttpStatus.OK);
+        int totalPages = first.getInt("totalPages");
+        List<Integer> ids = new ArrayList<>();
+        for (int page = 0; page < totalPages; page++) {
+            JsonPath body =
+                    search(
+                            Map.of(
+                                    "page",
+                                    page,
+                                    "size",
+                                    size,
+                                    "ordenation",
+                                    ordenation("name", direction)),
+                            HttpStatus.OK);
             ids.addAll(body.getList("content.id", Integer.class));
         }
         return ids;
