@@ -36,6 +36,7 @@ class CustomerControllerIT extends AbstractIntegrationTest {
     private int alfonsoId;
     private int lucasId;
     private int mariaId;
+    private int joaoId;
     private int lucasSecondaryPhoneId;
 
     @BeforeEach
@@ -70,7 +71,7 @@ class CustomerControllerIT extends AbstractIntegrationTest {
                         LocalDateTime.of(2023, 1, 6, 14, 41));
         fixtures.customerPhone(mariaId, "99988887777", true, "Telefone Compartilhado");
 
-        int joaoId =
+        joaoId =
                 fixtures.customer(
                         JOAO,
                         "48541376060",
@@ -109,6 +110,87 @@ class CustomerControllerIT extends AbstractIntegrationTest {
         assertThat(body.getInt("totalPages")).isEqualTo(1);
         assertThat(body.getInt("size")).isEqualTo(15);
         assertThat(body.getBoolean("last")).isTrue();
+    }
+
+    @Test
+    @DisplayName("Sorts customers by id ascending when there is no search")
+    void shouldSortByIdAscending_whenNoSearch() {
+        JsonPath body = searchById("ASC", 0, 15);
+
+        assertThat(body.getList("content.id", Integer.class))
+                .containsExactly(alfonsoId, lucasId, mariaId, joaoId);
+        assertThat(body.getList("content.name", String.class))
+                .containsExactly(ALFONSO, LUCAS, MARIA, JOAO);
+    }
+
+    @Test
+    @DisplayName("Sorts customers by id descending when there is no search")
+    void shouldSortByIdDescending_whenNoSearch() {
+        JsonPath body = searchById("DESC", 0, 15);
+
+        assertThat(body.getList("content.id", Integer.class))
+                .containsExactly(joaoId, mariaId, lucasId, alfonsoId);
+        assertThat(body.getList("content.name", String.class))
+                .containsExactly(JOAO, MARIA, LUCAS, ALFONSO);
+    }
+
+    @Test
+    @DisplayName("Sorts by id numerically when ids have different digit counts")
+    void shouldSortByIdNumerically_whenIdsHaveDifferentDigitCounts() {
+        int maxId =
+                jdbcTemplate.queryForObject(
+                        "SELECT COALESCE(MAX(id), 0) FROM customers", Integer.class);
+        int boundary = 10;
+        while (boundary <= maxId + 1) {
+            boundary *= 10;
+        }
+        int lowerId = boundary - 1;
+        int higherId = boundary;
+        insertCustomerWithId(lowerId, "Zeta Cliente", "52998224725", "zeta@example.com");
+        insertCustomerWithId(higherId, "Alpha Cliente", "11144477735", "alpha@example.com");
+
+        JsonPath asc = searchById("ASC", 0, 15);
+        JsonPath desc = searchById("DESC", 0, 15);
+
+        assertThat(asc.getList("content.id", Integer.class))
+                .containsExactly(alfonsoId, lucasId, mariaId, joaoId, lowerId, higherId);
+        assertThat(desc.getList("content.id", Integer.class))
+                .containsExactly(higherId, lowerId, joaoId, mariaId, lucasId, alfonsoId);
+    }
+
+    @Test
+    @DisplayName("Walks all pages by id without duplicates or gaps")
+    void shouldPaginateByIdOrder_withoutDuplicatesOrGaps() {
+        List<Integer> ascIds = walkIdPages("ASC");
+        List<Integer> descIds = walkIdPages("DESC");
+
+        assertThat(ascIds)
+                .containsExactly(alfonsoId, lucasId, mariaId, joaoId)
+                .doesNotHaveDuplicates();
+        assertThat(descIds)
+                .containsExactly(joaoId, mariaId, lucasId, alfonsoId)
+                .doesNotHaveDuplicates();
+    }
+
+    @Test
+    @DisplayName("Keeps name relevance ahead of id ordering")
+    void shouldKeepNameRelevanceAheadOfIdOrder_whenOrderingById() {
+        IntegrationFixtures fixtures = new IntegrationFixtures(jdbcTemplate, context);
+        int lessRelevantId =
+                fixtures.customer(
+                        "Ana Paula Souza", "52998224725", "feminino", "ana.paula@example.com");
+        int moreRelevantId =
+                fixtures.customer("Paula", "11144477735", "feminino", "paula@example.com");
+
+        JsonPath body =
+                search(
+                        Map.of("searchName", "Paula", "ordenation", ordenation("id", "ASC")),
+                        HttpStatus.OK);
+
+        assertThat(body.getList("content.id", Integer.class))
+                .containsExactly(moreRelevantId, lessRelevantId);
+        assertThat(body.getList("content.name", String.class))
+                .containsExactly("Paula", "Ana Paula Souza");
     }
 
     @ParameterizedTest(name = "{0}=\"{1}\" -> {2}")
@@ -920,6 +1002,41 @@ class CustomerControllerIT extends AbstractIntegrationTest {
                 .statusCode(expected.value())
                 .extract()
                 .jsonPath();
+    }
+
+    private JsonPath searchById(String direction, int page, int size) {
+        return search(
+                Map.of(
+                        "page", page,
+                        "size", size,
+                        "ordenation", ordenation("id", direction)),
+                HttpStatus.OK);
+    }
+
+    private List<Integer> walkIdPages(String direction) {
+        int totalPages = searchById(direction, 0, 2).getInt("totalPages");
+        assertThat(totalPages).isEqualTo(2);
+        List<Integer> ids = new ArrayList<>();
+        for (int page = 0; page < totalPages; page++) {
+            JsonPath body = searchById(direction, page, 2);
+            assertThat(body.getInt("size")).isEqualTo(2);
+            ids.addAll(body.getList("content.id", Integer.class));
+        }
+        return ids;
+    }
+
+    private static Map<String, Object> ordenation(String field, String direction) {
+        return Map.of("orderByField", field, "orderByDirection", direction);
+    }
+
+    private void insertCustomerWithId(int id, String name, String cpf, String email) {
+        jdbcTemplate.update(
+                "INSERT INTO customers (id, name, created_at, cpf, gender, email)"
+                        + " VALUES (?, ?, CURRENT_TIMESTAMP, ?, 'feminino', ?)",
+                id,
+                name,
+                cpf,
+                email);
     }
 
     private JsonPath lookup(String query) {

@@ -104,6 +104,7 @@ ORDER BY
             WHEN 'name'  THEN c.name
             WHEN 'email' THEN c.email
             WHEN 'cpf'   THEN c.cpf
+            WHEN 'id'    THEN lpad(c.id::text, 12, '0')
         END
     END ASC,
     CASE WHEN :ORDER_BY_DIRECTION = 'DESC' THEN
@@ -111,6 +112,7 @@ ORDER BY
             WHEN 'name'  THEN c.name
             WHEN 'email' THEN c.email
             WHEN 'cpf'   THEN c.cpf
+            WHEN 'id'    THEN lpad(c.id::text, 12, '0')
         END
     END DESC,
     c.name ASC,
