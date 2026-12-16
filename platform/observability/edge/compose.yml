@@ -373,6 +373,9 @@ services:
       otel-collector-probe:
         condition: service_healthy
     restart: unless-stopped
+    # O Alloy não recolhe processos órfãos: sem um init como PID 1, cada healthcheck
+    # que estoura o timeout deixa zumbis que consomem a memória do container.
+    init: true
     read_only: true
     tmpfs:
       - /tmp:size=16m,noexec,nosuid,nodev
@@ -392,7 +395,9 @@ services:
       resources:
         limits:
           cpus: "0.25"
-          memory: 256M
+          # O binário (~570 MB) é paginado do disco: com 256M o page cache não
+          # comportou o conjunto em uso e o Alloy passou a reler o binário sem parar.
+          memory: 512M
         reservations:
           cpus: "0.05"
           memory: 64M
