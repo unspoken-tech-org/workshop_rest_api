@@ -428,7 +428,7 @@ class CustomerDeviceControllerIT extends AbstractIntegrationTest {
 
     @Test
     @DisplayName("Lookup by text breaks a relevance tie by the accent and case insensitive name")
-    void shouldBreakLookupByTextRelevanceTie_byAccentAndCaseInsensitiveName() {
+    void shouldSortLookupByTextByNormalizedName_whenRelevanceTies() {
         int accented =
                 fixtures.customer(
                         "Érica Lima Alves", "52998224725", "feminino", "erica.alves@example.com");

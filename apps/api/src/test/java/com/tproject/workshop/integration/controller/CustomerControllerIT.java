@@ -9,6 +9,7 @@ import com.tproject.workshop.support.fixtures.IntegrationFixtures;
 import io.restassured.path.json.JsonPath;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -208,7 +209,7 @@ class CustomerControllerIT extends AbstractIntegrationTest {
 
         List<String> ascNames = List.of(ALFONSO, "beatriz Souza", "Érica Lima", JOAO, LUCAS, MARIA);
         List<String> descNames = new ArrayList<>(ascNames);
-        java.util.Collections.reverse(descNames);
+        Collections.reverse(descNames);
         assertThat(asc.getList("content.name", String.class)).containsExactlyElementsOf(ascNames);
         assertThat(asc.getList("content.id", Integer.class))
                 .containsExactly(alfonsoId, beatrizId, ericaId, joaoId, lucasId, mariaId);
