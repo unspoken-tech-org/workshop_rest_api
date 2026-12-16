@@ -96,3 +96,8 @@ updates:
       - "dependencies"
       - "terraform"
     open-pull-requests-limit: 5
+
+  - package-ecosystem: docker
+    directory: /tools/act
+    schedule:
+      interval: daily
