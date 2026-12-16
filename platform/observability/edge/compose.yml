@@ -353,6 +353,10 @@ services:
   alloy:
     image: grafana/alloy:v1.21.3@sha256:8ab871206bd2d8f89277f53abffee5f452a293980788d52f85fa183a87a505a4
     user: "473:473"
+    # Grupo adm do host (GID fixo no Debian/Ubuntu), que lê /var/log/journal. Sem ele,
+    # loki.source.journal não lê nada e não registra erro.
+    group_add:
+      - "4"
     command:
       - run
       - --disable-reporting
