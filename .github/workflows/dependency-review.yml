@@ -1,0 +1,41 @@
+# ===========================================================
+# Workflow: Dependency Review
+# ===========================================================
+# Scans dependency manifest changes on pull requests and fails if known
+# vulnerable package versions are introduced.
+# ===========================================================
+
+name: Dependency Review
+
+on:
+  pull_request:
+    branches:
+      - main
+      - 'feature/**'
+      - 'release/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-review-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dependency-review:
+    name: Dependency Review
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Dependency Review
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
