@@ -133,14 +133,14 @@ ORDER BY
                                   immutable_unaccent(cu.name)))) END DESC NULLS LAST,
     CASE WHEN :ORDER_BY_DIRECTION = 'ASC' THEN
         CASE :ORDER_BY_FIELD
-            WHEN 'name' THEN cu.name
+            WHEN 'name' THEN LOWER(immutable_unaccent(cu.name))
             WHEN 'status' THEN o.device_status
             WHEN 'entryDate' THEN to_char(o.entry_date, 'YYYY-MM-DD HH24:MI:SS.US')
             WHEN 'id' THEN lpad(o.id::text, 12, '0')
         END END ASC,
     CASE WHEN :ORDER_BY_DIRECTION = 'DESC' THEN
         CASE :ORDER_BY_FIELD
-            WHEN 'name' THEN cu.name
+            WHEN 'name' THEN LOWER(immutable_unaccent(cu.name))
             WHEN 'status' THEN o.device_status
             WHEN 'entryDate' THEN to_char(o.entry_date, 'YYYY-MM-DD HH24:MI:SS.US')
             WHEN 'id' THEN lpad(o.id::text, 12, '0')

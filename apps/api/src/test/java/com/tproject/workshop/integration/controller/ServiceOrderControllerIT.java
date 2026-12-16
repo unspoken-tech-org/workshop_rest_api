@@ -295,6 +295,48 @@ class ServiceOrderControllerIT extends AbstractIntegrationTest {
         }
 
         @Test
+        void shouldSortByCustomerNameIgnoringAccentsAndCase_whenSortingByName() {
+            int ana = fixtures.customer("Ana Souza", "52998224725", "feminino", "ana@example.com");
+            int beatriz =
+                    fixtures.customer(
+                            "beatriz Costa", "11144477735", "feminino", "beatriz@example.com");
+            int erica =
+                    fixtures.customer("Érica Lima", "75386544020", "feminino", "erica@example.com");
+            int joao =
+                    fixtures.customer("João Silva", "46203912042", "masculino", "joao@example.com");
+            int anaOrder = fixtures.device(ana, brandModelTypeId, technicianId, "NOVO");
+            int beatrizOrder = fixtures.device(beatriz, brandModelTypeId, technicianId, "NOVO");
+            int ericaOrder = fixtures.device(erica, brandModelTypeId, technicianId, "NOVO");
+            int joaoOrder = fixtures.device(joao, brandModelTypeId, technicianId, "NOVO");
+
+            JsonPath asc =
+                    given().spec(auth())
+                            .queryParam("sort", "name,asc")
+                            .get(PATH)
+                            .then()
+                            .statusCode(HttpStatus.OK.value())
+                            .extract()
+                            .jsonPath();
+            JsonPath desc =
+                    given().spec(auth())
+                            .queryParam("sort", "name,desc")
+                            .get(PATH)
+                            .then()
+                            .statusCode(HttpStatus.OK.value())
+                            .extract()
+                            .jsonPath();
+
+            assertThat(asc.getList("content.customerName", String.class))
+                    .containsExactly("Ana Souza", "beatriz Costa", "Érica Lima", "João Silva");
+            assertThat(asc.getList("content.id", Integer.class))
+                    .containsExactly(anaOrder, beatrizOrder, ericaOrder, joaoOrder);
+            assertThat(desc.getList("content.customerName", String.class))
+                    .containsExactly("João Silva", "Érica Lima", "beatriz Costa", "Ana Souza");
+            assertThat(desc.getList("content.id", Integer.class))
+                    .containsExactly(joaoOrder, ericaOrder, beatrizOrder, anaOrder);
+        }
+
+        @Test
         void shouldFilterByOperationalAlert() {
             int readyOld = order("PRONTO");
             statusHistory(readyOld, "APROVADO", "PRONTO", 10);

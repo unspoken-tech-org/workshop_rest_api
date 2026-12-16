@@ -34,6 +34,6 @@ ORDER BY
             LOWER(immutable_unaccent(c."name"))
         )
     END DESC NULLS LAST,
-    c."name" ASC,
+    LOWER(immutable_unaccent(c."name")) ASC,
     c.id ASC
 LIMIT :PAGE_SIZE OFFSET :OFFSET
