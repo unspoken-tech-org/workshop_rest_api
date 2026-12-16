@@ -1,0 +1,157 @@
+# ===========================================================
+# Workflow: Daily Production Image Vulnerability Scan (Trivy)
+# ===========================================================
+# Discovers the exact API and gateway image tags currently deployed in PRD
+# from the latest successful production deploy runs, pulls them from GHCR,
+# scans them with Trivy, uploads SARIF to Security > Code scanning, and fails
+# on fixable HIGH/CRITICAL findings without printing finding details to logs.
+# ===========================================================
+
+name: Scan Production Images (Trivy)
+
+on:
+  schedule:
+    # Runs daily at 06:00 UTC (1 hour after the 05:00 UTC Trivy DB cache refresh).
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scan-prod-images
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    name: Scan PRD ${{ matrix.label }} Image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+      packages: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: api
+            label: API
+            deploy_workflow: deploy-api-prod.yml
+            image: ghcr.io/unspoken-tech-org/workshop_rest_api
+            category: trivy-prod-api
+          - target: gateway
+            label: Gateway
+            deploy_workflow: deploy-gateway-prod.yml
+            image: ghcr.io/unspoken-tech-org/workshop_rest_api/caddy-gateway
+            category: trivy-prod-gateway
+
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Resolve deployed PRD image tag
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_WORKFLOW: ${{ matrix.deploy_workflow }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          REF="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/${DEPLOY_WORKFLOW}/runs?status=success&per_page=1" \
+            --jq '.workflow_runs[0].head_branch // empty')"
+          if [[ -z "${REF}" ]]; then
+            echo "::error::Could not determine deployed PRD version for ${TARGET} from ${DEPLOY_WORKFLOW}"
+            exit 1
+          fi
+          TAG="${REF//\//-}"
+          if [[ ! "${TAG}" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
+            echo "::error::Resolved PRD ref '${REF}' for ${TARGET} is not a valid Docker tag"
+            exit 1
+          fi
+          echo "Resolved PRD ${TARGET} tag: ${TAG}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Login to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull deployed PRD image
+        env:
+          IMAGE: ${{ matrix.image }}
+          TAG: ${{ steps.resolve.outputs.tag }}
+        run: |
+          set -euo pipefail
+          docker pull --platform linux/amd64 "${IMAGE}:${TAG}"
+
+      - name: Setup Trivy
+        uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v0.70.0
+          cache: true
+
+      # Read only: trivy-db-cache.yml saves it on main. On a miss or an outdated
+      # copy, Trivy downloads the databases itself.
+      - name: Restore Trivy databases
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/trivy
+          key: trivy-db-latest
+          restore-keys: trivy-db-
+
+      # Writes SARIF only (no table/findings in logs because this repository is public).
+      # Exit code 2 marks fixable HIGH/CRITICAL findings so SARIF is still uploaded below.
+      - name: Run Trivy image vulnerability scanner (SARIF)
+        id: scan
+        env:
+          IMAGE: ${{ matrix.image }}
+          TAG: ${{ steps.resolve.outputs.tag }}
+          TRIVY_PLATFORM: linux/amd64
+        run: |
+          set -euo pipefail
+          rc=0
+          trivy image \
+            --cache-dir .cache/trivy \
+            --scanners vuln \
+            --severity CRITICAL,HIGH \
+            --ignore-unfixed \
+            --ignorefile .trivyignore.yaml \
+            --format sarif \
+            --output trivy-results.sarif \
+            --quiet \
+            --exit-code 2 \
+            "${IMAGE}:${TAG}" || rc=$?
+          echo "exit_code=${rc}" >> "$GITHUB_OUTPUT"
+          if [[ "${rc}" -ne 0 && "${rc}" -ne 2 ]]; then
+            echo "::error::Trivy scan failed with unexpected exit code ${rc}"
+            exit "${rc}"
+          fi
+
+      - name: Upload Trivy SARIF to code scanning
+        if: always() && hashFiles('trivy-results.sarif') != ''
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: trivy-results.sarif
+          category: ${{ matrix.category }}
+
+      - name: Enforce vulnerability gate
+        env:
+          SCAN_EXIT_CODE: ${{ steps.scan.outputs.exit_code }}
+          TARGET: ${{ matrix.target }}
+          TAG: ${{ steps.resolve.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if [[ "${SCAN_EXIT_CODE}" -eq 2 ]]; then
+            echo "::error::Fixable HIGH or CRITICAL vulnerabilities detected in PRD ${TARGET} image (${TAG}). Check Security > Code scanning for details."
+            exit 1
+          fi
+          echo "No fixable HIGH or CRITICAL vulnerabilities detected in PRD ${TARGET} image (${TAG})."
