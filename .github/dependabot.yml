@@ -96,3 +96,17 @@ updates:
       - "dependencies"
       - "terraform"
     open-pull-requests-limit: 5
+
+  - package-ecosystem: "docker"
+    directory: "/tools/act"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "America/Sao_Paulo"
+    commit-message:
+      prefix: "chore"
+    labels:
+      - "dependencies"
+      - "docker"
+    open-pull-requests-limit: 5
