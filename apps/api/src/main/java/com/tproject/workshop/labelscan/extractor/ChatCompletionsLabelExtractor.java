@@ -51,6 +51,7 @@ public class ChatCompletionsLabelExtractor implements LabelExtractor {
             - Nunca complete um campo de memória, por inferência de catálogo ou conhecimento prévio. Se o campo não estiver visível ou legível na etiqueta, use value null e confidence 0.
             - labelType é o tipo do aparelho em português; traduza o texto da etiqueta para português quando estiver em outro idioma (ex.: "Water Flosser" -> "Irrigador Oral").
             - voltage deve ser um destes valores: "V127" (110/115/127V), "V220" (220/230V), "BIVOLT" (Bivolt/127-220V), "BATTERY_DC" (pilha/bateria/DC); se ambíguo, use null.
+            - serialNumber: copie o número de série caractere por caractere (incluindo letras e hífens) somente quando estiver claramente legível na etiqueta (ex.: "S/N", "N° Série"); nunca complete com zeros ou placeholders e nunca use código de barras/EAN, selo INMETRO ou lote; se estiver ilegível ou ausente, retorne value null e confidence 0.
             - qualityIssue deve ser null quando a etiqueta estiver legível, ou "BLURRY" (tremida/borrada), "GLARE" (reflexo), "TOO_DARK" (escura demais) ou "CUT_OFF" (cortada/incompleta).
             - confidence é um número entre 0 e 1 para cada campo, baseado apenas na legibilidade do valor na imagem.
             - Se a imagem não contiver etiqueta legível, retorne todos os values null e qualityIssue conforme o problema.
@@ -334,7 +335,7 @@ public class ChatCompletionsLabelExtractor implements LabelExtractor {
         ExtractedField brand = parseField(contentJson, "brand");
         ExtractedField model = parseField(contentJson, "model");
         ExtractedField labelType = parseField(contentJson, "labelType");
-        ExtractedField serialNumber = parseField(contentJson, "serialNumber");
+        ExtractedField serialNumber = sanitizeSerialNumber(parseField(contentJson, "serialNumber"));
         ExtractedField voltage = normalizeVoltage(parseField(contentJson, "voltage"));
         LabelQualityIssue qualityIssue = parseQualityIssue(contentJson);
         LabelExtractionTelemetry telemetry = parseTelemetry(root, startedNanos);
@@ -410,6 +411,33 @@ public class ChatCompletionsLabelExtractor implements LabelExtractor {
         } catch (IllegalArgumentException e) {
             throw invalidResponse();
         }
+    }
+
+    private static ExtractedField sanitizeSerialNumber(ExtractedField serial) {
+        if (serial.value() == null) {
+            return ExtractedField.empty();
+        }
+        String value = serial.value();
+        int firstCodePoint = -1;
+        int alphanumericCount = 0;
+        boolean allSame = true;
+        for (int i = 0; i < value.length(); ) {
+            int codePoint = value.codePointAt(i);
+            i += Character.charCount(codePoint);
+            if (!Character.isLetterOrDigit(codePoint)) {
+                continue;
+            }
+            alphanumericCount++;
+            if (firstCodePoint < 0) {
+                firstCodePoint = codePoint;
+            } else if (codePoint != firstCodePoint) {
+                allSame = false;
+            }
+        }
+        if (alphanumericCount == 0 || allSame) {
+            return ExtractedField.empty();
+        }
+        return serial;
     }
 
     private static ExtractedField normalizeVoltage(ExtractedField raw) {
