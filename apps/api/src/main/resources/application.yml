@@ -28,6 +28,30 @@ app:
       upload-url-ttl: 10m
       download-url-ttl: 15m
       download-url-min-remaining: 5m
+  # Leitura de etiqueta: limite diário global, coleta opt-in de amostras e adaptador de
+  # extração. O adaptador é compatível com chat completions e não carrega nome de provedor;
+  # trocar provedor/modelo é só ambiente + restart. api-key é segredo: em QA/PRD chega como
+  # arquivo em /run/secrets/ (configtree), nunca por variável de ambiente.
+  label-scan:
+    daily-limit: ${APP_LABEL_SCAN_DAILY_LIMIT:100}
+    sample-collection-enabled: ${APP_LABEL_SCAN_SAMPLE_COLLECTION_ENABLED:false}
+    retention:
+      cron: ${APP_LABEL_SCAN_RETENTION_CRON:0 45 3 * * *}
+    extractor:
+      mode: ${APP_LABEL_SCAN_EXTRACTOR_MODE:http}
+      base-url: ${APP_LABEL_SCAN_EXTRACTOR_BASE_URL:}
+      api-key: ${APP_LABEL_SCAN_EXTRACTOR_API_KEY:}
+      model: ${APP_LABEL_SCAN_EXTRACTOR_MODEL:}
+      timeout: ${APP_LABEL_SCAN_EXTRACTOR_TIMEOUT:PT9S}
+      reasoning-effort: ${APP_LABEL_SCAN_EXTRACTOR_REASONING_EFFORT:none}
+      zdr: ${APP_LABEL_SCAN_EXTRACTOR_ZDR:true}
+      training: ${APP_LABEL_SCAN_EXTRACTOR_TRAINING:false}
+      user-agent: ${APP_LABEL_SCAN_EXTRACTOR_USER_AGENT:workshop-api}
+      session-header-name: ${APP_LABEL_SCAN_EXTRACTOR_SESSION_HEADER_NAME:}
+      session-header-value: ${APP_LABEL_SCAN_EXTRACTOR_SESSION_HEADER_VALUE:}
+      max-tokens: ${APP_LABEL_SCAN_EXTRACTOR_MAX_TOKENS:1200}
+      max-attempts: ${APP_LABEL_SCAN_EXTRACTOR_MAX_ATTEMPTS:3}
+      initial-backoff: ${APP_LABEL_SCAN_EXTRACTOR_INITIAL_BACKOFF:PT0.5S}
 
 # Alertas operacionais (GET /v1/service-orders/statistics e filtro ?alert=).
 # Limiares em dias, configuráveis por ambiente sem alterar a imagem.

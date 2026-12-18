@@ -32,6 +32,19 @@ public interface PhotoStorage {
     /** Metadata of a stored object; empty when the object does not exist. */
     Optional<StoredObject> head(String key);
 
+    /** Whether a real bucket is configured ({@code app.photos.storage.enabled=true}). */
+    default boolean isConfigured() {
+        return true;
+    }
+
+    /**
+     * Server-side upload of a small object (e.g. label scan samples). Implementations without a
+     * server-side write path answer {@code photo-storage.unavailable}.
+     */
+    default void put(String key, byte[] content, String contentType) {
+        throw PhotoStorageUnavailableException.notConfigured();
+    }
+
     /** Deletes the object. A missing object counts as success. */
     void delete(String key);
 }

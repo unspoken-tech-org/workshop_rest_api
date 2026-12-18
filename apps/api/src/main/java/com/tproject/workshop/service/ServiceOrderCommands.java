@@ -2,6 +2,7 @@ package com.tproject.workshop.service;
 
 import com.tproject.workshop.dto.serviceorder.ServiceOrderCreateRequest;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderUpdateRequest;
+import com.tproject.workshop.enums.DeviceVoltage;
 import com.tproject.workshop.enums.PaymentCategoryEnum;
 import com.tproject.workshop.enums.ServiceOrderStatusEnum;
 import com.tproject.workshop.events.observability.ObservabilityEventCatalog;
@@ -11,6 +12,7 @@ import com.tproject.workshop.events.observability.ValueBand;
 import com.tproject.workshop.exception.BadRequestException;
 import com.tproject.workshop.exception.NotFoundException;
 import com.tproject.workshop.exception.ServiceOrderConflictException;
+import com.tproject.workshop.labelscan.LabelScanConsumption;
 import com.tproject.workshop.model.BrandsModelsTypes;
 import com.tproject.workshop.model.Color;
 import com.tproject.workshop.model.Customer;
@@ -34,6 +36,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -57,6 +60,7 @@ public class ServiceOrderCommands {
     private final TechnicianService technicianService;
     private final ObservabilityEventRecorder eventRecorder;
     private final ServiceOrderRepositoryJdbc serviceOrderRepositoryJdbc;
+    private final LabelScanConsumption labelScanConsumption;
     private final Clock clock;
 
     @Value("${workshop.service-order.undo-close-window:PT4H}")
@@ -78,6 +82,7 @@ public class ServiceOrderCommands {
             throw new BadRequestException(
                     "Informe customerDeviceId ou newDevice (apenas um deles)");
         }
+        UUID labelScanId = validateLabelScan(request);
         CustomerDevice device =
                 request.customerDeviceId() != null
                         ? existingDeviceForNewOrder(request.customerDeviceId())
@@ -113,6 +118,9 @@ public class ServiceOrderCommands {
         if (request.accessories() != null) {
             serviceOrderRepositoryJdbc.replaceAccessories(saved.getId(), request.accessories());
         }
+        if (labelScanId != null) {
+            labelScanConsumption.consume(labelScanId, device);
+        }
         eventRecorder.record(
                 ObservabilityEventCatalog.DEVICE_CREATED,
                 Map.of("device.urgency", request.urgency() ? "urgent" : "normal"));
@@ -120,6 +128,31 @@ public class ServiceOrderCommands {
                 ? WriteResult.of(saved.getId())
                 : new WriteResult(
                         saved.getId(), warnings.warnings(), warnings.originWarrantyUntil());
+    }
+
+    /** Checks the optional {@code labelScanId} before anything is written (contract §4.4). */
+    private UUID validateLabelScan(ServiceOrderCreateRequest request) {
+        if (request.labelScanId() == null) {
+            return null;
+        }
+        if (request.newDevice() != null) {
+            return labelScanConsumption.validate(
+                    request.labelScanId(),
+                    request.newDevice().customerId(),
+                    LabelScanConsumption.Target.NEW_DEVICE,
+                    null);
+        }
+        CustomerDevice existing =
+                customerDeviceRepository
+                        .findById(request.customerDeviceId())
+                        .orElseThrow(() ->
+                                NotFoundException.of(
+                                        "Aparelho do cliente", request.customerDeviceId()));
+        return labelScanConsumption.validate(
+                request.labelScanId(),
+                existing.getCustomer().getIdCustomer(),
+                LabelScanConsumption.Target.ORDER_EXISTING_DEVICE,
+                existing.getId());
     }
 
     private CustomerDevice existingDeviceForNewOrder(int customerDeviceId) {
@@ -139,12 +172,13 @@ public class ServiceOrderCommands {
     }
 
     private CustomerDevice newCustomerDevice(ServiceOrderCreateRequest.NewDevice dto) {
+        DeviceVoltage voltage = DeviceVoltage.parseOptional(dto.voltage());
         Customer customer =
                 customerRepository
                         .findById(dto.customerId())
                         .orElseThrow(() -> NotFoundException.of("Cliente", dto.customerId()));
         BrandsModelsTypes brandModelType =
-                typeBrandModelService.createOrReturnExistentBrandModelType(dto.typeBrandModel());
+                typeBrandModelService.findExistentBrandModelTypeOrFail(dto.typeBrandModel());
         List<Integer> colorIds =
                 dto.colors().stream()
                         .map(colorService::createOrReturnExistentColor)
@@ -155,6 +189,7 @@ public class ServiceOrderCommands {
         device.setSerialNumber(blankToNull(dto.serialNumber()));
         device.setLabel(blankToNull(dto.label()));
         device.setPhysicalNotes(blankToNull(dto.physicalNotes()));
+        device.setVoltage(voltage);
         return device;
     }
 

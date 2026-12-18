@@ -19,4 +19,17 @@ public record CustomerDeviceUpdateRequest(
                 @Size(max = 120, message = "O apelido deve ter no máximo 120 caracteres")
                 String label,
         @Schema(description = "Updated physical notes", example = "Risco na tampa superior")
-                String physicalNotes) {}
+                String physicalNotes,
+        @Schema(
+                        description =
+                                "Device voltage: omitted/null keeps, enum value sets, empty string clears",
+                        example = "V220",
+                        allowableValues = {"V127", "V220", "BIVOLT", "BATTERY_DC", ""})
+                String voltage,
+        @Schema(
+                        description =
+                                "Optional label scan (UUID from POST /v1/label-scans) consumed"
+                                        + " atomically with this save",
+                        example = "6f1c2b9e-0d7a-4c1e-9d5e-3b8f2a1c4d5e",
+                        format = "uuid")
+                String labelScanId) {}

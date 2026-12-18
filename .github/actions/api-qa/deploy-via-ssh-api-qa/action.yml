@@ -92,6 +92,65 @@ inputs:
     description: 'Secret key of the photo bucket (file secret; empty while storage is disabled)'
     required: false
     default: ''
+  label-scan-extractor-base-url:
+    description: 'Base URL of the label extraction chat-completions endpoint'
+    required: false
+    default: ''
+  label-scan-extractor-model:
+    description: 'Model configured for label extraction'
+    required: false
+    default: ''
+  label-scan-extractor-timeout:
+    description: 'Total extraction timeout (ISO-8601 duration)'
+    required: false
+    default: 'PT9S'
+  label-scan-extractor-reasoning-effort:
+    description: 'Optional reasoning_effort request field (empty omits it)'
+    required: false
+    default: 'none'
+  label-scan-extractor-zdr:
+    description: 'zdr request field (true or false)'
+    required: false
+    default: 'true'
+  label-scan-extractor-training:
+    description: 'training request field (true or false)'
+    required: false
+    default: 'false'
+  label-scan-extractor-user-agent:
+    description: 'User-Agent header sent to the extraction endpoint'
+    required: false
+    default: 'workshop-api'
+  label-scan-extractor-session-header-name:
+    description: 'Optional session request header name'
+    required: false
+    default: ''
+  label-scan-extractor-session-header-value:
+    description: 'Optional session request header value'
+    required: false
+    default: ''
+  label-scan-extractor-max-tokens:
+    description: 'Maximum output tokens (bounded)'
+    required: false
+    default: '1200'
+  label-scan-extractor-max-attempts:
+    description: 'Maximum extraction attempts including retries'
+    required: false
+    default: '3'
+  label-scan-extractor-initial-backoff:
+    description: 'Initial retry backoff (ISO-8601 duration)'
+    required: false
+    default: 'PT0.5S'
+  label-scan-daily-limit:
+    description: 'APP_LABEL_SCAN_DAILY_LIMIT (0 disables)'
+    required: false
+    default: '100'
+  label-scan-sample-collection-enabled:
+    description: 'APP_LABEL_SCAN_SAMPLE_COLLECTION_ENABLED (true or false)'
+    required: false
+    default: 'false'
+  label-scan-extractor-api-key:
+    description: 'API key of the label extraction endpoint (file secret, never container env)'
+    required: true
   otel-javaagent-enabled:
     description: 'OTEL_JAVAAGENT_ENABLED of the API (true, or false to switch the OpenTelemetry agent off)'
     required: false
@@ -124,6 +183,21 @@ runs:
         PHOTOS_STORAGE_CHECKSUM_VALIDATION: ${{ inputs.photos-storage-checksum-validation }}
         PHOTOS_STORAGE_ACCESS_KEY: ${{ inputs.photos-storage-access-key }}
         PHOTOS_STORAGE_SECRET_KEY: ${{ inputs.photos-storage-secret-key }}
+        LABEL_SCAN_EXTRACTOR_BASE_URL: ${{ inputs.label-scan-extractor-base-url }}
+        LABEL_SCAN_EXTRACTOR_MODEL: ${{ inputs.label-scan-extractor-model }}
+        LABEL_SCAN_EXTRACTOR_TIMEOUT: ${{ inputs.label-scan-extractor-timeout }}
+        LABEL_SCAN_EXTRACTOR_REASONING_EFFORT: ${{ inputs.label-scan-extractor-reasoning-effort }}
+        LABEL_SCAN_EXTRACTOR_ZDR: ${{ inputs.label-scan-extractor-zdr }}
+        LABEL_SCAN_EXTRACTOR_TRAINING: ${{ inputs.label-scan-extractor-training }}
+        LABEL_SCAN_EXTRACTOR_USER_AGENT: ${{ inputs.label-scan-extractor-user-agent }}
+        LABEL_SCAN_EXTRACTOR_SESSION_HEADER_NAME: ${{ inputs.label-scan-extractor-session-header-name }}
+        LABEL_SCAN_EXTRACTOR_SESSION_HEADER_VALUE: ${{ inputs.label-scan-extractor-session-header-value }}
+        LABEL_SCAN_EXTRACTOR_MAX_TOKENS: ${{ inputs.label-scan-extractor-max-tokens }}
+        LABEL_SCAN_EXTRACTOR_MAX_ATTEMPTS: ${{ inputs.label-scan-extractor-max-attempts }}
+        LABEL_SCAN_EXTRACTOR_INITIAL_BACKOFF: ${{ inputs.label-scan-extractor-initial-backoff }}
+        LABEL_SCAN_DAILY_LIMIT: ${{ inputs.label-scan-daily-limit }}
+        LABEL_SCAN_SAMPLE_COLLECTION_ENABLED: ${{ inputs.label-scan-sample-collection-enabled }}
+        LABEL_SCAN_EXTRACTOR_API_KEY: ${{ inputs.label-scan-extractor-api-key }}
         OTEL_TRACES_EXPORTER: ${{ inputs.otel-traces-exporter }}
       run: |
         set -e
@@ -193,6 +267,66 @@ runs:
         ( umask 077 && printf '%s' "${PHOTOS_STORAGE_ACCESS_KEY}" > /tmp/photos_storage_access_key \
           && printf '%s' "${PHOTOS_STORAGE_SECRET_KEY}" > /tmp/photos_storage_secret_key )
 
+        # Label scan extractor: non-secret settings go to .env, the API key to a file (configtree).
+        LABEL_SCAN_EXTRACTOR_TIMEOUT="${LABEL_SCAN_EXTRACTOR_TIMEOUT:-PT9S}"
+        LABEL_SCAN_EXTRACTOR_REASONING_EFFORT="${LABEL_SCAN_EXTRACTOR_REASONING_EFFORT:-none}"
+        LABEL_SCAN_EXTRACTOR_ZDR="${LABEL_SCAN_EXTRACTOR_ZDR:-true}"
+        LABEL_SCAN_EXTRACTOR_TRAINING="${LABEL_SCAN_EXTRACTOR_TRAINING:-false}"
+        LABEL_SCAN_EXTRACTOR_USER_AGENT="${LABEL_SCAN_EXTRACTOR_USER_AGENT:-workshop-api}"
+        LABEL_SCAN_EXTRACTOR_SESSION_HEADER_NAME="${LABEL_SCAN_EXTRACTOR_SESSION_HEADER_NAME:-}"
+        LABEL_SCAN_EXTRACTOR_SESSION_HEADER_VALUE="${LABEL_SCAN_EXTRACTOR_SESSION_HEADER_VALUE:-}"
+        LABEL_SCAN_EXTRACTOR_MAX_TOKENS="${LABEL_SCAN_EXTRACTOR_MAX_TOKENS:-1200}"
+        LABEL_SCAN_EXTRACTOR_MAX_ATTEMPTS="${LABEL_SCAN_EXTRACTOR_MAX_ATTEMPTS:-3}"
+        LABEL_SCAN_EXTRACTOR_INITIAL_BACKOFF="${LABEL_SCAN_EXTRACTOR_INITIAL_BACKOFF:-PT0.5S}"
+        LABEL_SCAN_DAILY_LIMIT="${LABEL_SCAN_DAILY_LIMIT:-100}"
+        LABEL_SCAN_SAMPLE_COLLECTION_ENABLED="${LABEL_SCAN_SAMPLE_COLLECTION_ENABLED:-false}"
+        [[ -n "${LABEL_SCAN_EXTRACTOR_BASE_URL}" && "${LABEL_SCAN_EXTRACTOR_BASE_URL}" =~ ^https?://[A-Za-z0-9.:/_-]+$ ]] || {
+          echo "label-scan-extractor-base-url must be an http(s) URL" >&2
+          exit 1
+        }
+        [[ -n "${LABEL_SCAN_EXTRACTOR_MODEL}" && "${LABEL_SCAN_EXTRACTOR_MODEL}" != *[[:space:]]* ]] || {
+          echo "label-scan-extractor-model must be a non-empty single-line value" >&2
+          exit 1
+        }
+        for flag in "${LABEL_SCAN_EXTRACTOR_ZDR}" "${LABEL_SCAN_EXTRACTOR_TRAINING}" "${LABEL_SCAN_SAMPLE_COLLECTION_ENABLED}"; do
+          [[ "${flag}" =~ ^(true|false)$ ]] || {
+            echo "label-scan-extractor-zdr, -training and label-scan-sample-collection-enabled must be true or false" >&2
+            exit 1
+          }
+        done
+        [[ "${LABEL_SCAN_DAILY_LIMIT}" =~ ^[0-9]+$ ]] || {
+          echo "label-scan-daily-limit must be zero or positive" >&2
+          exit 1
+        }
+        [[ "${LABEL_SCAN_EXTRACTOR_MAX_TOKENS}" =~ ^[0-9]+$ ]] || {
+          echo "label-scan-extractor-max-tokens must be an integer" >&2
+          exit 1
+        }
+        [[ "${LABEL_SCAN_EXTRACTOR_MAX_ATTEMPTS}" =~ ^[1-5]$ ]] || {
+          echo "label-scan-extractor-max-attempts must be between 1 and 5" >&2
+          exit 1
+        }
+        for value in "${LABEL_SCAN_EXTRACTOR_TIMEOUT}" "${LABEL_SCAN_EXTRACTOR_REASONING_EFFORT}" \
+          "${LABEL_SCAN_EXTRACTOR_USER_AGENT}" "${LABEL_SCAN_EXTRACTOR_INITIAL_BACKOFF}" \
+          "${LABEL_SCAN_EXTRACTOR_SESSION_HEADER_NAME}" "${LABEL_SCAN_EXTRACTOR_SESSION_HEADER_VALUE}"; do
+          [[ "${value}" != *$'\n'* && "${value}" != *$'\r'* ]] || {
+            echo "label scan extractor settings must be single-line values" >&2
+            exit 1
+          }
+        done
+        if [[ -n "${LABEL_SCAN_EXTRACTOR_SESSION_HEADER_NAME}" || -n "${LABEL_SCAN_EXTRACTOR_SESSION_HEADER_VALUE}" ]]; then
+          [[ -n "${LABEL_SCAN_EXTRACTOR_SESSION_HEADER_NAME}" && -n "${LABEL_SCAN_EXTRACTOR_SESSION_HEADER_VALUE}" ]] || {
+            echo "label-scan-extractor-session-header-name and -value must be set together" >&2
+            exit 1
+          }
+        fi
+        [[ -n "${LABEL_SCAN_EXTRACTOR_API_KEY}" && "${LABEL_SCAN_EXTRACTOR_API_KEY}" != *[[:space:]]* ]] || {
+          echo "label-scan-extractor-api-key must be a non-empty single-line key" >&2
+          exit 1
+        }
+        echo "Label scan extractor: BASE_URL=${LABEL_SCAN_EXTRACTOR_BASE_URL} MODEL=${LABEL_SCAN_EXTRACTOR_MODEL} TIMEOUT=${LABEL_SCAN_EXTRACTOR_TIMEOUT}"
+        ( umask 077 && printf '%s' "${LABEL_SCAN_EXTRACTOR_API_KEY}" > /tmp/label_scan_extractor_api_key )
+
         # Only non-secret values; the DB password goes to the file below.
         {
           echo "DB_NAME=${DB_NAME}"
@@ -207,6 +341,20 @@ runs:
           echo "PHOTOS_STORAGE_PATH_STYLE=${PHOTOS_STORAGE_PATH_STYLE}"
           echo "PHOTOS_STORAGE_CHUNKED_ENCODING=${PHOTOS_STORAGE_CHUNKED_ENCODING}"
           echo "PHOTOS_STORAGE_CHECKSUM_VALIDATION=${PHOTOS_STORAGE_CHECKSUM_VALIDATION}"
+          echo "LABEL_SCAN_EXTRACTOR_BASE_URL=${LABEL_SCAN_EXTRACTOR_BASE_URL}"
+          echo "LABEL_SCAN_EXTRACTOR_MODEL=${LABEL_SCAN_EXTRACTOR_MODEL}"
+          echo "LABEL_SCAN_EXTRACTOR_TIMEOUT=${LABEL_SCAN_EXTRACTOR_TIMEOUT}"
+          echo "LABEL_SCAN_EXTRACTOR_REASONING_EFFORT=${LABEL_SCAN_EXTRACTOR_REASONING_EFFORT}"
+          echo "LABEL_SCAN_EXTRACTOR_ZDR=${LABEL_SCAN_EXTRACTOR_ZDR}"
+          echo "LABEL_SCAN_EXTRACTOR_TRAINING=${LABEL_SCAN_EXTRACTOR_TRAINING}"
+          echo "LABEL_SCAN_EXTRACTOR_USER_AGENT=${LABEL_SCAN_EXTRACTOR_USER_AGENT}"
+          echo "LABEL_SCAN_EXTRACTOR_SESSION_HEADER_NAME=${LABEL_SCAN_EXTRACTOR_SESSION_HEADER_NAME}"
+          echo "LABEL_SCAN_EXTRACTOR_SESSION_HEADER_VALUE=${LABEL_SCAN_EXTRACTOR_SESSION_HEADER_VALUE}"
+          echo "LABEL_SCAN_EXTRACTOR_MAX_TOKENS=${LABEL_SCAN_EXTRACTOR_MAX_TOKENS}"
+          echo "LABEL_SCAN_EXTRACTOR_MAX_ATTEMPTS=${LABEL_SCAN_EXTRACTOR_MAX_ATTEMPTS}"
+          echo "LABEL_SCAN_EXTRACTOR_INITIAL_BACKOFF=${LABEL_SCAN_EXTRACTOR_INITIAL_BACKOFF}"
+          echo "LABEL_SCAN_DAILY_LIMIT=${LABEL_SCAN_DAILY_LIMIT}"
+          echo "LABEL_SCAN_SAMPLE_COLLECTION_ENABLED=${LABEL_SCAN_SAMPLE_COLLECTION_ENABLED}"
         } > /tmp/.env
         chmod 600 /tmp/.env
 
@@ -226,7 +374,8 @@ runs:
 
         echo "Deploy files prepared:"
         ls -la /tmp/.env /tmp/private-pkcs8.pem /tmp/public.pem /tmp/scrape_password_hash \
-          /tmp/db_password /tmp/photos_storage_access_key /tmp/photos_storage_secret_key
+          /tmp/db_password /tmp/photos_storage_access_key /tmp/photos_storage_secret_key \
+          /tmp/label_scan_extractor_api_key
 
     - name: Upload files to server
       shell: bash
@@ -254,6 +403,7 @@ runs:
         printf '%s' 'validation-only' > "${PAYLOAD_ROOT}/config/secrets/db_password"
         printf '%s' 'validation-only' > "${PAYLOAD_ROOT}/config/secrets/photos_storage_access_key"
         printf '%s' 'validation-only' > "${PAYLOAD_ROOT}/config/secrets/photos_storage_secret_key"
+        printf '%s' 'validation-only' > "${PAYLOAD_ROOT}/config/secrets/label_scan_extractor_api_key"
         printf '%s\n' \
           'DB_NAME=workshop_db_qa' \
           'DB_USERNAME=workshop_admin_qa' \
@@ -272,6 +422,7 @@ runs:
         scp -o ConnectTimeout=30 \
           /tmp/.env /tmp/private-pkcs8.pem /tmp/public.pem /tmp/scrape_password_hash \
           /tmp/db_password /tmp/photos_storage_access_key /tmp/photos_storage_secret_key \
+          /tmp/label_scan_extractor_api_key \
           "${DEPLOY_SCRIPT}" \
           "${SSH_TARGET}:${DEPLOY_DIR}/.tmp/"
 

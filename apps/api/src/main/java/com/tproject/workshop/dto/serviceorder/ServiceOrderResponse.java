@@ -1,5 +1,6 @@
 package com.tproject.workshop.dto.serviceorder;
 
+import com.tproject.workshop.enums.DeviceVoltage;
 import com.tproject.workshop.enums.ServiceOrderStatusEnum;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -93,7 +94,8 @@ public record ServiceOrderResponse(
             List<String> colors,
             String serialNumber,
             String label,
-            String physicalNotes) {}
+            String physicalNotes,
+            DeviceVoltage voltage) {}
 
     public record Customer(int id, String name, String cpf, String notes, List<Phone> phones) {}
 

@@ -3,9 +3,11 @@ package com.tproject.workshop.service;
 import com.tproject.workshop.dto.customerdevice.CustomerDeviceCreateRequest;
 import com.tproject.workshop.dto.customerdevice.CustomerDeviceMergeRequest;
 import com.tproject.workshop.dto.customerdevice.CustomerDeviceUpdateRequest;
+import com.tproject.workshop.enums.DeviceVoltage;
 import com.tproject.workshop.exception.BadRequestException;
 import com.tproject.workshop.exception.NotFoundException;
 import com.tproject.workshop.exception.ServiceOrderConflictException;
+import com.tproject.workshop.labelscan.LabelScanConsumption;
 import com.tproject.workshop.model.BrandsModelsTypes;
 import com.tproject.workshop.model.Color;
 import com.tproject.workshop.model.Customer;
@@ -18,6 +20,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -35,6 +38,7 @@ public class CustomerDeviceCommands {
     private final ServiceOrderRepository serviceOrderRepository;
     private final TypesBrandsModelsService typeBrandModelService;
     private final ColorService colorService;
+    private final LabelScanConsumption labelScanConsumption;
 
     public int create(CustomerDeviceCreateRequest request) {
         Customer customer =
@@ -55,9 +59,17 @@ public class CustomerDeviceCommands {
 
     public int update(int id, CustomerDeviceUpdateRequest request) {
         CustomerDevice device = fetch(id);
+        UUID labelScanId =
+                request.labelScanId() == null
+                        ? null
+                        : labelScanConsumption.validate(
+                                request.labelScanId(),
+                                device.getCustomer().getIdCustomer(),
+                                LabelScanConsumption.Target.DEVICE_PATCH,
+                                device.getId());
         if (request.typeBrandModel() != null) {
             BrandsModelsTypes bmt =
-                    typeBrandModelService.createOrReturnExistentBrandModelType(
+                    typeBrandModelService.findExistentBrandModelTypeOrFail(
                             request.typeBrandModel());
             device.setBrandsModelsTypes(bmt);
         }
@@ -76,7 +88,16 @@ public class CustomerDeviceCommands {
         if (request.physicalNotes() != null) {
             device.setPhysicalNotes(trimToNull(request.physicalNotes()));
         }
-        customerDeviceRepository.save(device);
+        if (request.voltage() != null) {
+            device.setVoltage(
+                    request.voltage().isEmpty()
+                            ? null
+                            : DeviceVoltage.parseOptional(request.voltage()));
+        }
+        CustomerDevice saved = customerDeviceRepository.save(device);
+        if (labelScanId != null) {
+            labelScanConsumption.consume(labelScanId, saved);
+        }
         return device.getId();
     }
 

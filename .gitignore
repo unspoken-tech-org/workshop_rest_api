@@ -76,3 +76,6 @@ estudos/
 ### Observability: local audit notes and control-plane environment values ###
 /AUDITORIA_VAZAMENTO_NOMES_PROD.md
 /platform/observability/control-plane/.env
+
+### Label scan benchmark: real customer label photos and ground truth stay local ###
+/label-scan-dataset/

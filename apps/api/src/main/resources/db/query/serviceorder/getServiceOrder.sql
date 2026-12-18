@@ -56,7 +56,7 @@ SELECT jsonb_build_object(
             'colors', COALESCE((SELECT jsonb_agg(c.color ORDER BY c.color) FROM colors c
                                 WHERE c.id = ANY(cd.color_ids)), '[]'::jsonb),
             'serialNumber', cd.serial_number, 'label', cd.label,
-            'physicalNotes', cd.physical_notes)
+            'physicalNotes', cd.physical_notes, 'voltage', cd.voltage)
         FROM customer_devices cd
         JOIN brands_models_types bmt ON bmt.id = cd.id_brand_model_type
         JOIN brands b ON b.id = bmt.id_brand

@@ -118,6 +118,16 @@ public class SwitchablePhotoStorage implements PhotoStorage {
     }
 
     @Override
+    public boolean isConfigured() {
+        return delegate.isConfigured();
+    }
+
+    @Override
+    public void put(String key, byte[] content, String contentType) {
+        delegate.put(key, content, contentType);
+    }
+
+    @Override
     public void delete(String key) {
         delegate.delete(key);
     }
@@ -142,6 +152,11 @@ public class SwitchablePhotoStorage implements PhotoStorage {
         @Override
         public Optional<StoredObject> head(String key) {
             throw failure("head");
+        }
+
+        @Override
+        public void put(String key, byte[] content, String contentType) {
+            throw failure("put");
         }
 
         @Override

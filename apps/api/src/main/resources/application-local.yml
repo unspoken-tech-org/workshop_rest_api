@@ -64,3 +64,10 @@ springdoc:
     enabled: true
   swagger-ui:
     enabled: true
+
+# Local e E2E nunca chamam um LLM real por acidente: o extrator fake é o padrão local e pode
+# ser trocado pelo adaptador HTTP com APP_LABEL_SCAN_EXTRACTOR_MODE=http.
+app:
+  label-scan:
+    extractor:
+      mode: ${APP_LABEL_SCAN_EXTRACTOR_MODE:fake}
