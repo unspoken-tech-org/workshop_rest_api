@@ -134,6 +134,38 @@ class ModelSearchOtherTypesIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName(
+            "Without typeId returns all models of the brand across types ignoring includeOtherTypes")
+    void shouldReturnAllTypesWithTypeNames_whenTypeIdIsOmitted() {
+        link(brandId, selectedTypeId, "alpha washer");
+        link(brandId, verticalId, "alpha vertical");
+        link(brandId, selectedTypeId, "dual model");
+        link(brandId, verticalId, "dual model");
+        link(brandId, roboId, "dual model");
+        link(otherBrandId, selectedTypeId, "other brand model");
+
+        JsonPath withoutInclude =
+                post(Map.of("brandId", brandId, "includeOtherTypes", false, "page", 0, "size", 15));
+        JsonPath withInclude =
+                post(Map.of("brandId", brandId, "includeOtherTypes", true, "page", 0, "size", 15));
+
+        assertThat(models(withoutInclude))
+                .containsExactly("dual model", "alpha washer", "alpha vertical");
+        assertThat(withoutInclude.getInt("totalElements")).isEqualTo(3);
+        assertThat(withoutInclude.getList("content.inSelectedType")).containsOnly(false);
+        assertThat(withoutInclude.getList("content[0].typeNames", String.class))
+                .containsExactly("aspirador robo", "aspirador vertical", "lavadora");
+        assertThat(withoutInclude.getList("content[1].typeNames", String.class))
+                .containsExactly("lavadora");
+        assertThat(withoutInclude.getList("content[2].typeNames", String.class))
+                .containsExactly("aspirador vertical");
+
+        assertThat(models(withInclude)).containsExactlyElementsOf(models(withoutInclude));
+        assertThat(withInclude.getInt("totalElements")).isEqualTo(3);
+        assertThat(withInclude.getList("content.inSelectedType")).containsOnly(false);
+    }
+
+    @Test
     @DisplayName("Never returns models of another brand")
     void shouldIgnoreOtherBrands_whenOtherTypesAreIncluded() {
         link(brandId, verticalId, "stk13");

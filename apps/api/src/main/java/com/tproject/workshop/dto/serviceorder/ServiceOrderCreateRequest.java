@@ -80,5 +80,10 @@ public record ServiceOrderCreateRequest(
                     @Size(max = 120, message = "A etiqueta deve ter no máximo 120 caracteres")
                     String label,
             @Schema(description = "Physical notes", example = "Risco na tampa")
-                    String physicalNotes) {}
+                    String physicalNotes,
+            @Schema(
+                            description = "Device voltage",
+                            example = "V127",
+                            allowableValues = {"V127", "V220", "BIVOLT", "BATTERY_DC"})
+                    String voltage) {}
 }

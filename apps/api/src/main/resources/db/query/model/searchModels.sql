@@ -3,12 +3,12 @@ WITH found AS (
         m.id,
         m.model,
         m.name_key,
-        bool_or(bmt.id_type = :TYPE_ID) AS in_selected_type
+        bool_or(:TYPE_ID IS NOT NULL AND bmt.id_type = :TYPE_ID) AS in_selected_type
     FROM models m
     INNER JOIN brands_models_types bmt ON bmt.id_model = m.id
     WHERE
         bmt.id_brand = :BRAND_ID
-        AND (:INCLUDE_OTHER_TYPES OR bmt.id_type = :TYPE_ID)
+        AND (:TYPE_ID IS NULL OR :INCLUDE_OTHER_TYPES OR bmt.id_type = :TYPE_ID)
         AND (:QUERY IS NULL OR :QUERY = ''
             OR (
                 SELECT bool_and(
@@ -29,7 +29,7 @@ page AS (
         ROW_NUMBER() OVER (
             ORDER BY
                 CASE
-                    WHEN :INCLUDE_OTHER_TYPES
+                    WHEN (:TYPE_ID IS NULL OR :INCLUDE_OTHER_TYPES)
                     AND f.name_key <> ''
                     AND f.name_key = regexp_replace(LOWER(immutable_unaccent(:QUERY)), '[^a-z0-9]', '', 'g')
                     THEN 0

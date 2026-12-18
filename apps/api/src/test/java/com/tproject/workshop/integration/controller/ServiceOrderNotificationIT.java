@@ -44,6 +44,9 @@ class ServiceOrderNotificationIT extends AbstractIntegrationTest {
         mainPhoneId = fixtures.customerPhone(customerId, mainPhone, true, "Celular");
         technicianId = fixtures.technician("Notifica Tecnico", "T077");
         brandModelTypeId = fixtures.anyBrandModelType();
+        fixtures.type("Ventilador");
+        fixtures.brand("Mondial");
+        fixtures.model("V40");
         fixtures.notificationTemplate(
                 "SERVICE_ORDER_CREATED", "Olá {cliente}, recebemos a OS #{os}.", true);
         fixtures.notificationTemplate(

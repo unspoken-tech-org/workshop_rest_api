@@ -54,6 +54,7 @@ class DtoValidationTest {
                         List.of("azul", "   "),
                         null,
                         null,
+                        null,
                         null);
 
         Set<ConstraintViolation<ServiceOrderCreateRequest.NewDevice>> violations =

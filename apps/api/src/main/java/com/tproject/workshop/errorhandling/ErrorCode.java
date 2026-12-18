@@ -67,6 +67,24 @@ public enum ErrorCode {
             "photo-storage.unavailable",
             HttpStatus.BAD_GATEWAY,
             "Armazenamento de Fotos Indisponível"),
+    LABEL_SCAN_ALREADY_USED(
+            "label-scan.already-used", HttpStatus.CONFLICT, "Leitura de Etiqueta Já Utilizada"),
+    LABEL_SCAN_SAMPLE_NOT_ELIGIBLE(
+            "label-scan.sample-not-eligible",
+            HttpStatus.CONFLICT,
+            "Amostra de Leitura Não Elegível"),
+    LABEL_SCAN_UNSUPPORTED_MEDIA(
+            "label-scan.unsupported-media",
+            HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+            "Mídia de Leitura Não Suportada"),
+    LABEL_SCAN_DAILY_LIMIT_REACHED(
+            "label-scan.daily-limit-reached",
+            HttpStatus.TOO_MANY_REQUESTS,
+            "Limite Diário de Leituras Atingido"),
+    LABEL_EXTRACTION_UNAVAILABLE(
+            "label-extraction.unavailable",
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "Extração de Etiqueta Indisponível"),
     PAYLOAD_TOO_LARGE("payload.too.large", HttpStatus.PAYLOAD_TOO_LARGE, "Payload muito grande"),
     DATABASE_ERROR("database.error", HttpStatus.INTERNAL_SERVER_ERROR, "Erro de Banco de Dados"),
     INTERNAL_SERVER_ERROR(

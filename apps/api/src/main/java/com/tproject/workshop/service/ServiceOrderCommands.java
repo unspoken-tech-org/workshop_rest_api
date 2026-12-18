@@ -2,6 +2,7 @@ package com.tproject.workshop.service;
 
 import com.tproject.workshop.dto.serviceorder.ServiceOrderCreateRequest;
 import com.tproject.workshop.dto.serviceorder.ServiceOrderUpdateRequest;
+import com.tproject.workshop.enums.DeviceVoltage;
 import com.tproject.workshop.enums.PaymentCategoryEnum;
 import com.tproject.workshop.enums.ServiceOrderStatusEnum;
 import com.tproject.workshop.events.observability.ObservabilityEventCatalog;
@@ -139,12 +140,13 @@ public class ServiceOrderCommands {
     }
 
     private CustomerDevice newCustomerDevice(ServiceOrderCreateRequest.NewDevice dto) {
+        DeviceVoltage voltage = DeviceVoltage.parseOptional(dto.voltage());
         Customer customer =
                 customerRepository
                         .findById(dto.customerId())
                         .orElseThrow(() -> NotFoundException.of("Cliente", dto.customerId()));
         BrandsModelsTypes brandModelType =
-                typeBrandModelService.createOrReturnExistentBrandModelType(dto.typeBrandModel());
+                typeBrandModelService.findExistentBrandModelTypeOrFail(dto.typeBrandModel());
         List<Integer> colorIds =
                 dto.colors().stream()
                         .map(colorService::createOrReturnExistentColor)
@@ -155,6 +157,7 @@ public class ServiceOrderCommands {
         device.setSerialNumber(blankToNull(dto.serialNumber()));
         device.setLabel(blankToNull(dto.label()));
         device.setPhysicalNotes(blankToNull(dto.physicalNotes()));
+        device.setVoltage(voltage);
         return device;
     }
 

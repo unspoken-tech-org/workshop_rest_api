@@ -1,5 +1,6 @@
 package com.tproject.workshop.model;
 
+import com.tproject.workshop.enums.DeviceVoltage;
 import jakarta.persistence.*;
 import java.sql.Timestamp;
 import java.util.List;
@@ -49,6 +50,10 @@ public class CustomerDevice {
 
     @Column(name = "physical_notes")
     private String physicalNotes;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "voltage", length = 20)
+    private DeviceVoltage voltage;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
