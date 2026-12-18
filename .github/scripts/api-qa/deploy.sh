@@ -56,6 +56,9 @@ for secret in photos_storage_access_key photos_storage_secret_key; do
   mv "${DEPLOY_DIR}/.tmp/${secret}" "config/secrets/${secret}"
   chmod 444 "config/secrets/${secret}"
 done
+# API key do extrator de etiquetas: a API lê pelo configtree.
+mv "${DEPLOY_DIR}/.tmp/label_scan_extractor_api_key" config/secrets/label_scan_extractor_api_key
+chmod 444 config/secrets/label_scan_extractor_api_key
 
 # Setup pgbackrest config
 if [ -f "${DEPLOY_DIR}/.tmp/pgbackrest.conf" ]; then

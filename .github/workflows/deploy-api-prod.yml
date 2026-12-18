@@ -300,6 +300,17 @@ jobs:
             exit 1
           }
 
+      # Same reason: the label extractor needs its key, and a missing one must fail before
+      # the server, not inside the deploy step.
+      - name: Check label scan extractor API key
+        env:
+          LABEL_SCAN_EXTRACTOR_API_KEY: ${{ secrets.PROD_LABEL_SCAN_EXTRACTOR_API_KEY }}
+        run: |
+          [[ -n "${LABEL_SCAN_EXTRACTOR_API_KEY}" && "${LABEL_SCAN_EXTRACTOR_API_KEY}" != *[[:space:]]* ]] || {
+            echo "PROD_LABEL_SCAN_EXTRACTOR_API_KEY must be a non-empty single-line key" >&2
+            exit 1
+          }
+
       # Same reason: enabling photo storage without its keys must fail before the server.
       - name: Check photo storage keys
         env:
@@ -404,6 +415,23 @@ jobs:
           photos-storage-checksum-validation: ${{ vars.PHOTOS_STORAGE_CHECKSUM_VALIDATION || 'when-required' }}
           photos-storage-access-key: ${{ secrets.PROD_PHOTOS_STORAGE_ACCESS_KEY }}
           photos-storage-secret-key: ${{ secrets.PROD_PHOTOS_STORAGE_SECRET_KEY }}
+          # Label scan extractor: non-secret settings from Environment variables, the API key
+          # from an Environment secret (file on the server, never container env).
+          label-scan-extractor-base-url: ${{ vars.LABEL_SCAN_EXTRACTOR_BASE_URL }}
+          label-scan-extractor-model: ${{ vars.LABEL_SCAN_EXTRACTOR_MODEL }}
+          label-scan-extractor-timeout: ${{ vars.LABEL_SCAN_EXTRACTOR_TIMEOUT || 'PT9S' }}
+          label-scan-extractor-reasoning-effort: ${{ vars.LABEL_SCAN_EXTRACTOR_REASONING_EFFORT || 'none' }}
+          label-scan-extractor-zdr: ${{ vars.LABEL_SCAN_EXTRACTOR_ZDR || 'true' }}
+          label-scan-extractor-training: ${{ vars.LABEL_SCAN_EXTRACTOR_TRAINING || 'false' }}
+          label-scan-extractor-user-agent: ${{ vars.LABEL_SCAN_EXTRACTOR_USER_AGENT || 'workshop-api' }}
+          label-scan-extractor-session-header-name: ${{ vars.LABEL_SCAN_EXTRACTOR_SESSION_HEADER_NAME }}
+          label-scan-extractor-session-header-value: ${{ vars.LABEL_SCAN_EXTRACTOR_SESSION_HEADER_VALUE }}
+          label-scan-extractor-max-tokens: ${{ vars.LABEL_SCAN_EXTRACTOR_MAX_TOKENS || '1200' }}
+          label-scan-extractor-max-attempts: ${{ vars.LABEL_SCAN_EXTRACTOR_MAX_ATTEMPTS || '3' }}
+          label-scan-extractor-initial-backoff: ${{ vars.LABEL_SCAN_EXTRACTOR_INITIAL_BACKOFF || 'PT0.5S' }}
+          label-scan-daily-limit: ${{ vars.LABEL_SCAN_DAILY_LIMIT || '100' }}
+          label-scan-sample-collection-enabled: ${{ vars.LABEL_SCAN_SAMPLE_COLLECTION_ENABLED || 'false' }}
+          label-scan-extractor-api-key: ${{ secrets.PROD_LABEL_SCAN_EXTRACTOR_API_KEY }}
 
       - name: Rollback on failure
         if: failure() && steps.deploy.outcome == 'failure'
