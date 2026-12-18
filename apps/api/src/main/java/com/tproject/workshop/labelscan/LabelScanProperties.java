@@ -8,6 +8,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
  * {@code app.label-scan.*}: daily limit, opt-in sample collection and the provider-agnostic
@@ -19,7 +20,10 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  */
 @ConfigurationProperties(prefix = "app.label-scan")
 public record LabelScanProperties(
-        Integer dailyLimit, Boolean sampleCollectionEnabled, Extractor extractor) {
+        Integer dailyLimit,
+        Boolean sampleCollectionEnabled,
+        Extractor extractor,
+        @DefaultValue("") String fakeFixture) {
 
     public static final int DEFAULT_DAILY_LIMIT = 100;
     public static final String MODE_HTTP = "http";
@@ -30,6 +34,12 @@ public record LabelScanProperties(
         sampleCollectionEnabled =
                 Optional.ofNullable(sampleCollectionEnabled).orElse(Boolean.FALSE);
         extractor = Optional.ofNullable(extractor).orElseGet(Extractor::defaults);
+        fakeFixture =
+                Optional.ofNullable(fakeFixture)
+                        .map(String::trim)
+                        .filter(value -> !value.isEmpty())
+                        .map(value -> value.toUpperCase(Locale.ROOT))
+                        .orElse(null);
     }
 
     /** Fails fast, naming the missing/invalid properties (never their values). */
@@ -130,8 +140,8 @@ public record LabelScanProperties(
 
     @Override
     public String toString() {
-        return "LabelScanProperties[dailyLimit=%s, sampleCollectionEnabled=%s, extractor=%s]"
-                .formatted(dailyLimit, sampleCollectionEnabled, extractor);
+        return "LabelScanProperties[dailyLimit=%s, sampleCollectionEnabled=%s, extractor=%s, fakeFixture=%s]"
+                .formatted(dailyLimit, sampleCollectionEnabled, extractor, fakeFixture);
     }
 
     /** Extraction adapter configuration. Provider/model switching is configuration only. */

@@ -56,7 +56,7 @@ class LabelScanServiceTest {
                         matcher,
                         repository,
                         customerRepository,
-                        new LabelScanProperties(100, true, null),
+                        new LabelScanProperties(100, true, null, null),
                         photoStorage,
                         new LabelScanMetrics(meters),
                         new ObjectMapper(),

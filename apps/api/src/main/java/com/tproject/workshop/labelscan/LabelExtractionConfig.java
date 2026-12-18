@@ -23,7 +23,7 @@ public class LabelExtractionConfig {
         properties.validate();
         if (LabelScanProperties.MODE_FAKE.equals(properties.normalizedMode())) {
             log.info("Label extractor enabled (mode=fake)");
-            return new FakeLabelExtractor();
+            return new FakeLabelExtractor(properties.fakeFixture());
         }
         LabelScanProperties.Extractor extractorProperties = properties.extractor();
         ChatCompletionsLabelExtractor extractor =
