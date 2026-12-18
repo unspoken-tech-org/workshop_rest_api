@@ -51,8 +51,10 @@ RUN mkdir -p /otel && \
 FROM eclipse-temurin:25.0.5.1_2-jre-alpine-3.24@sha256:69c2a26e9894016e274c880fa542956d005b3755f84db765145185e87405bd89 AS runtime
 WORKDIR /app
 
-# Aplica patches de segurança do Alpine e adiciona tzdata/ca-certificates
+# Aplica patches de segurança do Alpine e adiciona tzdata/ca-certificates.
+# v3.24/main/aarch64 ainda está em busybox 1.37.0-r32; puxa os pacotes corrigidos do v3.25.
 RUN apk --no-cache upgrade && \
+    apk --no-cache add --upgrade --repository=https://dl-cdn.alpinelinux.org/alpine/v3.25/main busybox busybox-binsh ssl_client && \
     apk --no-cache add tzdata ca-certificates
 
 # Cria usuário e grupo não-privilegiados para execução da aplicação
