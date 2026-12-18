@@ -302,10 +302,20 @@ jobs:
 
       # Same reason: the label extractor needs its key, and a missing one must fail before
       # the server, not inside the deploy step.
-      - name: Check label scan extractor API key
+      - name: Check label scan extractor configuration
         env:
           LABEL_SCAN_EXTRACTOR_API_KEY: ${{ secrets.PROD_LABEL_SCAN_EXTRACTOR_API_KEY }}
+          LABEL_SCAN_EXTRACTOR_BASE_URL: ${{ vars.LABEL_SCAN_EXTRACTOR_BASE_URL }}
+          LABEL_SCAN_EXTRACTOR_MODEL: ${{ vars.LABEL_SCAN_EXTRACTOR_MODEL }}
         run: |
+          [[ "${LABEL_SCAN_EXTRACTOR_BASE_URL}" =~ ^https?://[^[:space:]]+$ ]] || {
+            echo "LABEL_SCAN_EXTRACTOR_BASE_URL must be an http(s) URL" >&2
+            exit 1
+          }
+          [[ -n "${LABEL_SCAN_EXTRACTOR_MODEL}" && "${LABEL_SCAN_EXTRACTOR_MODEL}" != *[[:space:]]* ]] || {
+            echo "LABEL_SCAN_EXTRACTOR_MODEL must be a non-empty single-line value" >&2
+            exit 1
+          }
           [[ -n "${LABEL_SCAN_EXTRACTOR_API_KEY}" && "${LABEL_SCAN_EXTRACTOR_API_KEY}" != *[[:space:]]* ]] || {
             echo "PROD_LABEL_SCAN_EXTRACTOR_API_KEY must be a non-empty single-line key" >&2
             exit 1

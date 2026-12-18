@@ -51,7 +51,14 @@ public record ServiceOrderCreateRequest(
                         description =
                                 "Customer phone that receives the notification; defaults to the main phone",
                         example = "12")
-                Integer notifyPhoneId) {
+                Integer notifyPhoneId,
+        @Schema(
+                        description =
+                                "Optional label scan (UUID from POST /v1/label-scans) consumed"
+                                        + " atomically with this save",
+                        example = "6f1c2b9e-0d7a-4c1e-9d5e-3b8f2a1c4d5e",
+                        format = "uuid")
+                String labelScanId) {
 
     /** Absent means false, so clients that do not know the field never send notifications. */
     public boolean shouldNotifyCustomer() {

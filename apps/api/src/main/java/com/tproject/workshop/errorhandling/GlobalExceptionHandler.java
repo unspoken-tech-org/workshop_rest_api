@@ -3,7 +3,9 @@ package com.tproject.workshop.errorhandling;
 import com.tproject.workshop.config.logging.RequestLogSanitizer;
 import com.tproject.workshop.exception.BadRequestException;
 import com.tproject.workshop.exception.DomainException;
+import com.tproject.workshop.exception.LabelScanDailyLimitException;
 import com.tproject.workshop.exception.PayloadTooLargeException;
+import com.tproject.workshop.labelscan.LabelScanImages;
 import jakarta.persistence.OptimisticLockException;
 import java.sql.SQLException;
 import java.util.stream.Collectors;
@@ -26,6 +28,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 @ControllerAdvice
@@ -62,6 +66,33 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
         logClientError(errorCode.code(), ex, request);
         return buildResponse(errorCode, ex.getMessage());
+    }
+
+    @ExceptionHandler(LabelScanImages.TooLargeImageException.class)
+    public ResponseEntity<ProblemDetail> handleTooLargeLabelImage(
+            final LabelScanImages.TooLargeImageException ex, WebRequest request) {
+        return handlePayloadTooLargeException(ex.payloadTooLarge(), request);
+    }
+
+    @ExceptionHandler(MultipartException.class)
+    public ResponseEntity<ProblemDetail> handleMultipartException(
+            final MultipartException ex, WebRequest request) {
+        if (ex instanceof MaxUploadSizeExceededException) {
+            return handlePayloadTooLargeException(
+                    new PayloadTooLargeException(LabelScanImages.MAX_BYTES), request);
+        }
+        logClientError(ErrorCode.VALIDATION_ERROR.code(), ex, request);
+        return buildResponse(
+                ErrorCode.VALIDATION_ERROR, "Requisição multipart inválida ou sem partes.");
+    }
+
+    @ExceptionHandler(LabelScanDailyLimitException.class)
+    public ResponseEntity<ProblemDetail> handleLabelScanDailyLimit(
+            final LabelScanDailyLimitException ex, WebRequest request) {
+        logClientError(ex.getErrorCode().code(), ex, request);
+        return ResponseEntity.status(ex.getErrorCode().status())
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(ex.getRetryAfterSeconds()))
+                .body(toProblemDetail(ex.getErrorCode(), ex.getMessage()));
     }
 
     @ExceptionHandler(AccessDeniedException.class)

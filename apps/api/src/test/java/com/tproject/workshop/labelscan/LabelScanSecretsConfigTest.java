@@ -31,12 +31,16 @@ class LabelScanSecretsConfigTest {
                         Path.of("..", "..", ".github", "workflows", "deploy-api-prod.yml"));
 
         assertThat(qa)
-                .contains("Check label scan extractor API key")
+                .contains("Check label scan extractor configuration")
+                .contains("vars.LABEL_SCAN_EXTRACTOR_BASE_URL")
+                .contains("LABEL_SCAN_EXTRACTOR_MODEL must be a non-empty")
                 .contains("secrets.QA_LABEL_SCAN_EXTRACTOR_API_KEY")
                 .contains(
                         "label-scan-extractor-api-key: ${{ secrets.QA_LABEL_SCAN_EXTRACTOR_API_KEY }}");
         assertThat(prod)
-                .contains("Check label scan extractor API key")
+                .contains("Check label scan extractor configuration")
+                .contains("vars.LABEL_SCAN_EXTRACTOR_BASE_URL")
+                .contains("LABEL_SCAN_EXTRACTOR_MODEL must be a non-empty")
                 .contains("secrets.PROD_LABEL_SCAN_EXTRACTOR_API_KEY")
                 .contains(
                         "label-scan-extractor-api-key: ${{ secrets.PROD_LABEL_SCAN_EXTRACTOR_API_KEY }}");
