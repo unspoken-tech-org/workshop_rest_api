@@ -4,15 +4,15 @@ Only what the code, `CONVENTIONS.md`, and ArchUnit (`./gradlew check`) do not te
 
 ## Essential Commands
 
-- Format + unit/architecture checks: `./gradlew spotlessApply && ./gradlew check`
-- All API tests (unit + integration): `./gradlew :apps:api:test :apps:api:integrationTests`
-- Lint the OpenAPI contract (after adding or changing a route or DTO; CI blocks on it): `bash scripts/lint-openapi.sh`
+- Focused local check (spotless, unit + `*ArchitectureTest`, auto OpenAPI lint `--no-export`; pass `--it "*TargetIT"` for SQL/Flyway or `--all` for full suite): `bash scripts/check-local.sh ["*TargetTest*"]`
+- Lint the OpenAPI contract manually (CI enforces `.spectral.yaml` — plural first segment, kebab-case, no verbs): `bash scripts/lint-openapi.sh [--no-export]`
 - Validate `.github/` workflows: `bash scripts/check-workflows.sh`
 - Local DB up / down+wipe: `docker compose --project-directory . -p workshop_rest_api -f apps/api/compose/local.yml up -d` / `down --volumes`
 - Local observability stack: `docker compose --project-directory . -p workshop-observability-local -f platform/observability/local/compose.yml --profile api up -d --build --wait`
 
 ## Critical Rules
 
+- **API → Frontend compatibility:** API always deploys first — keep contracts additive and compatible with Frontend `n-1` (or ship an explicit *expand/contract* PR first). Any changed route, field, or error code must be listed under `## Impacted E2E` in the PR.
 - **Flyway migrations:** Forward-only once published to PRD (never modify a published version; see [workshop-coord/GIT_AND_DEPLOY.md](../workshop-coord/GIT_AND_DEPLOY.md) §4 for unpublished Module migrations).
 - **Auth & keys:** Keys in `apps/api/src/main/resources/keys/` are dev/test only. Token/auth flows are sensitive to API key status and device IDs. Respect profile isolation (`test`, `qa`, `prod`).
 - **Git & Human Gates:** Follow [workshop-coord/GIT_AND_DEPLOY.md](../workshop-coord/GIT_AND_DEPLOY.md) (creating a tag deploys).
