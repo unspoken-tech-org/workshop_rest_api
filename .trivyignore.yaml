@@ -31,3 +31,25 @@ vulnerabilities:
       SSE stream corruption with view fragments. The API uses neither SSE nor
       view fragments. Fixed only in Spring Framework 7.0.9; no 6.2 release.
     expired_at: 2027-02-08
+  - id: CVE-2026-124747
+    purls:
+      - "pkg:apk/alpine/busybox@1.37.0-r32"
+      - "pkg:apk/alpine/busybox-binsh@1.37.0-r32"
+      - "pkg:apk/alpine/ssl_client@1.37.0-r32"
+    statement: >-
+      Temporary exception: the Alpine mirror v3.24/main/aarch64 still serves
+      busybox 1.37.0-r32 while x86_64 already has 1.37.0-r35. The API does not
+      use wget FTP nor invoke a shell at runtime. Expires in 7 days
+      (2026-12-25) to unblock the arm64 QA deploy until the mirror catches up.
+    expired_at: 2026-12-25
+  - id: CVE-2026-38754
+    purls:
+      - "pkg:apk/alpine/busybox@1.37.0-r32"
+      - "pkg:apk/alpine/busybox-binsh@1.37.0-r32"
+      - "pkg:apk/alpine/ssl_client@1.37.0-r32"
+    statement: >-
+      Temporary exception: the Alpine mirror v3.24/main/aarch64 still serves
+      busybox 1.37.0-r32 while x86_64 already has 1.37.0-r35. The API does not
+      use wget FTP nor invoke a shell at runtime. Expires in 7 days
+      (2026-12-25) to unblock the arm64 QA deploy until the mirror catches up.
+    expired_at: 2026-12-25
