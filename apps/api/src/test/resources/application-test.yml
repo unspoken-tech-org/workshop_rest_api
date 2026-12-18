@@ -64,3 +64,6 @@ app:
   photos:
     cleanup:
       cron: "-"
+  label-scan:
+    extractor:
+      mode: fake

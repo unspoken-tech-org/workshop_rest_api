@@ -87,6 +87,24 @@ services:
       APP_PHOTOS_STORAGE_PATH_STYLE: ${PHOTOS_STORAGE_PATH_STYLE:-true}
       APP_PHOTOS_STORAGE_CHUNKED_ENCODING: ${PHOTOS_STORAGE_CHUNKED_ENCODING:-false}
       APP_PHOTOS_STORAGE_CHECKSUM_VALIDATION: ${PHOTOS_STORAGE_CHECKSUM_VALIDATION:-when-required}
+      # Leitura de etiqueta (extrator compatível com chat completions). Valores não secretos
+      # vêm do .env do deploy; a API key chega como segredo de arquivo (configtree), nunca em
+      # environment: (o inspect do container é coletado).
+      APP_LABEL_SCAN_EXTRACTOR_MODE: ${LABEL_SCAN_EXTRACTOR_MODE:-http}
+      APP_LABEL_SCAN_EXTRACTOR_BASE_URL: ${LABEL_SCAN_EXTRACTOR_BASE_URL:-}
+      APP_LABEL_SCAN_EXTRACTOR_MODEL: ${LABEL_SCAN_EXTRACTOR_MODEL:-}
+      APP_LABEL_SCAN_EXTRACTOR_TIMEOUT: ${LABEL_SCAN_EXTRACTOR_TIMEOUT:-PT9S}
+      APP_LABEL_SCAN_EXTRACTOR_REASONING_EFFORT: ${LABEL_SCAN_EXTRACTOR_REASONING_EFFORT:-none}
+      APP_LABEL_SCAN_EXTRACTOR_ZDR: ${LABEL_SCAN_EXTRACTOR_ZDR:-true}
+      APP_LABEL_SCAN_EXTRACTOR_TRAINING: ${LABEL_SCAN_EXTRACTOR_TRAINING:-false}
+      APP_LABEL_SCAN_EXTRACTOR_USER_AGENT: ${LABEL_SCAN_EXTRACTOR_USER_AGENT:-workshop-api}
+      APP_LABEL_SCAN_EXTRACTOR_SESSION_HEADER_NAME: ${LABEL_SCAN_EXTRACTOR_SESSION_HEADER_NAME:-}
+      APP_LABEL_SCAN_EXTRACTOR_SESSION_HEADER_VALUE: ${LABEL_SCAN_EXTRACTOR_SESSION_HEADER_VALUE:-}
+      APP_LABEL_SCAN_EXTRACTOR_MAX_TOKENS: ${LABEL_SCAN_EXTRACTOR_MAX_TOKENS:-1200}
+      APP_LABEL_SCAN_EXTRACTOR_MAX_ATTEMPTS: ${LABEL_SCAN_EXTRACTOR_MAX_ATTEMPTS:-3}
+      APP_LABEL_SCAN_EXTRACTOR_INITIAL_BACKOFF: ${LABEL_SCAN_EXTRACTOR_INITIAL_BACKOFF:-PT0.5S}
+      APP_LABEL_SCAN_DAILY_LIMIT: ${LABEL_SCAN_DAILY_LIMIT:-100}
+      APP_LABEL_SCAN_SAMPLE_COLLECTION_ENABLED: ${LABEL_SCAN_SAMPLE_COLLECTION_ENABLED:-false}
       TZ: America/Sao_Paulo
     secrets:
       - source: db_password
@@ -99,6 +117,10 @@ services:
         target: APP_PHOTOS_STORAGE_ACCESS_KEY
       - source: photos_storage_secret_key
         target: APP_PHOTOS_STORAGE_SECRET_KEY
+      # API key do extrator de etiquetas: /run/secrets/APP_LABEL_SCAN_EXTRACTOR_API_KEY entra
+      # pelo configtree, nunca por variável de ambiente.
+      - source: label_scan_extractor_api_key
+        target: APP_LABEL_SCAN_EXTRACTOR_API_KEY
     volumes:
       - ./config/qa_keys:/app/config/qa_keys:ro
     healthcheck:
@@ -150,6 +172,9 @@ secrets:
     file: ./config/secrets/photos_storage_access_key
   photos_storage_secret_key:
     file: ./config/secrets/photos_storage_secret_key
+  # API key do extrator de etiquetas (arquivo criado pelo deploy a partir do secret do GitHub).
+  label_scan_extractor_api_key:
+    file: ./config/secrets/label_scan_extractor_api_key
 
 networks:
   workshop-network:
