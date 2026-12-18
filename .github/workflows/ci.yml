@@ -66,7 +66,7 @@ jobs:
 
       - name: Validate Gradle Wrapper
         if: steps.scope.outputs.code == 'true'
-        uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       - name: Setup Java 25
         if: steps.scope.outputs.code == 'true'
@@ -77,7 +77,7 @@ jobs:
 
       - name: Setup Gradle
         if: steps.scope.outputs.code == 'true'
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       - name: Validate Workflow Guardrails
         run: bash scripts/check-workflows.sh
@@ -145,7 +145,7 @@ jobs:
 
       - name: Setup Gradle
         if: steps.scope.outputs.code == 'true'
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       - name: Run Integration Tests
         if: steps.scope.outputs.code == 'true'
@@ -254,7 +254,7 @@ jobs:
         if: >-
           always() && hashFiles('trivy-results.sarif') != '' &&
           (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: 'trivy-results.sarif'
           category: 'trivy-fs'
