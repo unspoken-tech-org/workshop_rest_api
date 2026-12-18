@@ -10,6 +10,7 @@ import io.restassured.path.json.JsonPath;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -99,6 +100,221 @@ class CustomerDeviceControllerIT extends AbstractIntegrationTest {
         assertThat(updated.getString("label")).isEqualTo("Furadeira reserva");
         assertThat(updated.getString("physicalNotes")).isEqualTo("Cabo remendado");
         assertThat(updated.getString("serialNumber")).isEqualTo("SN-100");
+    }
+
+    @Test
+    @DisplayName(
+            "PATCH voltage sets enum, keeps on omitted/null, clears on empty string and rejects invalid")
+    void shouldApplyPatchVoltageSemantics() {
+        int orderId = fixtures.device(customerId, brandModelTypeId, technicianId, "NOVO");
+        int deviceId = customerDeviceOf(orderId);
+        jdbcTemplate.update("UPDATE customer_devices SET voltage = 'V127' WHERE id = ?", deviceId);
+
+        given().spec(getAuthenticatedSpec())
+                .contentType(ContentType.JSON)
+                .body(Map.of("voltage", "V220"))
+                .patch("/v1/customer-devices/{id}", deviceId)
+                .then()
+                .statusCode(HttpStatus.OK.value());
+        assertThat(voltageOf(deviceId)).isEqualTo("V220");
+
+        // Omitted keeps the current value.
+        given().spec(getAuthenticatedSpec())
+                .contentType(ContentType.JSON)
+                .body(Map.of("label", "Etiqueta"))
+                .patch("/v1/customer-devices/{id}", deviceId)
+                .then()
+                .statusCode(HttpStatus.OK.value());
+        assertThat(voltageOf(deviceId)).isEqualTo("V220");
+
+        // Explicit null keeps the current value.
+        Map<String, Object> nullVoltage = new HashMap<>();
+        nullVoltage.put("voltage", null);
+        given().spec(getAuthenticatedSpec())
+                .contentType(ContentType.JSON)
+                .body(nullVoltage)
+                .patch("/v1/customer-devices/{id}", deviceId)
+                .then()
+                .statusCode(HttpStatus.OK.value());
+        assertThat(voltageOf(deviceId)).isEqualTo("V220");
+
+        // Empty string clears to null.
+        given().spec(getAuthenticatedSpec())
+                .contentType(ContentType.JSON)
+                .body(Map.of("voltage", ""))
+                .patch("/v1/customer-devices/{id}", deviceId)
+                .then()
+                .statusCode(HttpStatus.OK.value());
+        assertThat(voltageOf(deviceId)).isNull();
+
+        // Invalid non-empty value is rejected and leaves the persisted value untouched.
+        jdbcTemplate.update(
+                "UPDATE customer_devices SET voltage = 'BIVOLT' WHERE id = ?", deviceId);
+        JsonPath rejected =
+                given().spec(getAuthenticatedSpec())
+                        .contentType(ContentType.JSON)
+                        .body(Map.of("voltage", "INVALID"))
+                        .patch("/v1/customer-devices/{id}", deviceId)
+                        .then()
+                        .statusCode(HttpStatus.BAD_REQUEST.value())
+                        .extract()
+                        .jsonPath();
+        assertThat(rejected.getString("code")).isEqualTo("erro.validacao");
+        assertThat(voltageOf(deviceId)).isEqualTo("BIVOLT");
+    }
+
+    @Test
+    @DisplayName("Merge preserves target voltage and does not inherit voltage from sources")
+    void shouldPreserveTargetVoltage_whenMergingDevices() {
+        int targetOrder = fixtures.device(customerId, brandModelTypeId, technicianId, "ENTREGUE");
+        int sourceOrder = fixtures.device(customerId, brandModelTypeId, technicianId, "ENTREGUE");
+        int targetDevice = customerDeviceOf(targetOrder);
+        int sourceDevice = customerDeviceOf(sourceOrder);
+        setOrderDates(targetOrder, "2026-01-01 10:00:00", "2026-01-10 18:00:00");
+        setOrderDates(sourceOrder, "2026-01-10 12:00:00", "2026-01-20 18:00:00");
+        jdbcTemplate.update(
+                "UPDATE customer_devices SET voltage = 'V220' WHERE id = ?", targetDevice);
+        jdbcTemplate.update(
+                "UPDATE customer_devices SET voltage = 'V127' WHERE id = ?", sourceDevice);
+
+        merge(targetDevice, sourceDevice);
+
+        assertThat(voltageOf(targetDevice)).isEqualTo("V220");
+
+        int nullTargetOrder =
+                fixtures.device(customerId, brandModelTypeId, technicianId, "ENTREGUE");
+        int nullSourceOrder =
+                fixtures.device(customerId, brandModelTypeId, technicianId, "ENTREGUE");
+        int nullTargetDevice = customerDeviceOf(nullTargetOrder);
+        int nullSourceDevice = customerDeviceOf(nullSourceOrder);
+        setOrderDates(nullTargetOrder, "2025-01-01 10:00:00", "2025-01-10 18:00:00");
+        setOrderDates(nullSourceOrder, "2025-01-10 12:00:00", "2025-01-20 18:00:00");
+        jdbcTemplate.update(
+                "UPDATE customer_devices SET voltage = NULL WHERE id = ?", nullTargetDevice);
+        jdbcTemplate.update(
+                "UPDATE customer_devices SET voltage = 'BATTERY_DC' WHERE id = ?",
+                nullSourceDevice);
+
+        merge(nullTargetDevice, nullSourceDevice);
+
+        assertThat(voltageOf(nullTargetDevice)).isNull();
+    }
+
+    @Test
+    @DisplayName("Merge deletes source devices without breaking label_scans ON DELETE SET NULL")
+    void shouldKeepConsumedLabelScan_whenMergeDeletesSourceDevice() {
+        int targetOrder = fixtures.device(customerId, brandModelTypeId, technicianId, "ENTREGUE");
+        int sourceOrder = fixtures.device(customerId, brandModelTypeId, technicianId, "ENTREGUE");
+        int targetDevice = customerDeviceOf(targetOrder);
+        int sourceDevice = customerDeviceOf(sourceOrder);
+        setOrderDates(targetOrder, "2026-01-01 10:00:00", "2026-01-10 18:00:00");
+        setOrderDates(sourceOrder, "2026-01-10 12:00:00", "2026-01-20 18:00:00");
+        jdbcTemplate.update(
+                """
+                INSERT INTO label_scans (id_customer, extracted, suggestion, llm_model, latency_ms,
+                                         consumed_at, id_customer_device, saved_snapshot)
+                VALUES (?, '{}'::jsonb, '{}'::jsonb, 'test-model', 120, now(), ?, '{}'::jsonb)
+                """,
+                customerId,
+                sourceDevice);
+
+        merge(targetDevice, sourceDevice);
+
+        Map<String, Object> scan =
+                jdbcTemplate.queryForMap("SELECT id_customer_device, consumed_at FROM label_scans");
+        assertThat(scan.get("id_customer_device")).isNull();
+        assertThat(scan.get("consumed_at")).isNotNull();
+        assertThat(
+                        jdbcTemplate.queryForObject(
+                                "SELECT COUNT(*) FROM customer_devices WHERE id = ?",
+                                Integer.class,
+                                sourceDevice))
+                .isZero();
+    }
+
+    @Test
+    @DisplayName("PATCH rejects missing catalog items without creating them")
+    void shouldRejectMissingCatalogItemsOnPatchWithoutCreatingThem() {
+        int orderId = fixtures.device(customerId, brandModelTypeId, technicianId, "NOVO");
+        int deviceId = customerDeviceOf(orderId);
+        int typesBefore = count("types");
+        int brandsBefore = count("brands");
+        int modelsBefore = count("models");
+
+        JsonPath rejected =
+                given().spec(getAuthenticatedSpec())
+                        .contentType(ContentType.JSON)
+                        .body(
+                                Map.of(
+                                        "typeBrandModel",
+                                        Map.of(
+                                                "type", "Tipo Fantasma",
+                                                "brand", "Marca Fantasma",
+                                                "model", "Modelo Fantasma")))
+                        .patch("/v1/customer-devices/{id}", deviceId)
+                        .then()
+                        .statusCode(HttpStatus.BAD_REQUEST.value())
+                        .extract()
+                        .jsonPath();
+
+        assertThat(rejected.getString("code")).isEqualTo("erro.validacao");
+        assertThat(rejected.getString("detail"))
+                .contains("Tipo 'Tipo Fantasma' não existe no catálogo")
+                .contains("Marca 'Marca Fantasma' não existe no catálogo")
+                .contains("Modelo 'Modelo Fantasma' não existe no catálogo");
+        assertThat(count("types")).isEqualTo(typesBefore);
+        assertThat(count("brands")).isEqualTo(brandsBefore);
+        assertThat(count("models")).isEqualTo(modelsBefore);
+        assertThat(
+                        jdbcTemplate.queryForObject(
+                                "SELECT id_brand_model_type FROM customer_devices WHERE id = ?",
+                                Integer.class,
+                                deviceId))
+                .isEqualTo(brandModelTypeId);
+    }
+
+    @Test
+    @DisplayName("PATCH with existing catalog items creates only the combination")
+    void shouldOnlyCreateTheCombination_whenPatchCatalogItemsAlreadyExist() {
+        int orderId = fixtures.device(customerId, brandModelTypeId, technicianId, "NOVO");
+        int deviceId = customerDeviceOf(orderId);
+        int typeId = fixtures.type("Impressora");
+        int brandId = fixtures.brand("Epson");
+        int modelId = fixtures.model("L3250");
+        int typesBefore = count("types");
+        int brandsBefore = count("brands");
+        int modelsBefore = count("models");
+
+        JsonPath updated =
+                given().spec(getAuthenticatedSpec())
+                        .contentType(ContentType.JSON)
+                        .body(
+                                Map.of(
+                                        "typeBrandModel",
+                                        Map.of(
+                                                "type", "Impressora",
+                                                "brand", "Epson",
+                                                "model", "L3250")))
+                        .patch("/v1/customer-devices/{id}", deviceId)
+                        .then()
+                        .statusCode(HttpStatus.OK.value())
+                        .extract()
+                        .jsonPath();
+
+        assertThat(updated.getString("typeName")).isEqualTo("impressora");
+        assertThat(updated.getString("brandName")).isEqualTo("epson");
+        assertThat(updated.getString("modelName")).isEqualTo("l3250");
+        assertThat(count("types")).isEqualTo(typesBefore);
+        assertThat(count("brands")).isEqualTo(brandsBefore);
+        assertThat(count("models")).isEqualTo(modelsBefore);
+        assertThat(
+                        jdbcTemplate.queryForObject(
+                                "SELECT COUNT(*) FROM brands_models_types WHERE id_type = ? AND id_brand = ? AND id_model = ?",
+                                Integer.class,
+                                typeId,
+                                brandId,
+                                modelId))
+                .isEqualTo(1);
     }
 
     @Test
@@ -609,6 +825,25 @@ class CustomerDeviceControllerIT extends AbstractIntegrationTest {
 
     private static String orderPath(int orderId) {
         return "orders.find { it.id == " + orderId + " }";
+    }
+
+    private void merge(int targetDevice, int sourceDevice) {
+        given().spec(getAuthenticatedSpec())
+                .contentType(ContentType.JSON)
+                .body(Map.of("sourceIds", List.of(sourceDevice)))
+                .when()
+                .post("/v1/customer-devices/{id}/merge", targetDevice)
+                .then()
+                .statusCode(HttpStatus.OK.value());
+    }
+
+    private String voltageOf(int deviceId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT voltage FROM customer_devices WHERE id = ?", String.class, deviceId);
+    }
+
+    private int count(String table) {
+        return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class);
     }
 
     private int customerDeviceOf(int orderId) {

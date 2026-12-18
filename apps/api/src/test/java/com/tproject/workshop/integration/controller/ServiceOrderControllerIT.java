@@ -40,6 +40,15 @@ class ServiceOrderControllerIT extends AbstractIntegrationTest {
         fixtures.customerPhone(customerId, "11987654321", true, "Celular");
         technicianId = fixtures.technician("Ordem Tecnico", "T020");
         brandModelTypeId = fixtures.anyBrandModelType();
+        // Option B: catalog names used by newDevice/patch bodies must exist before saving.
+        fixtures.type("Ventilador");
+        fixtures.brand("Mondial");
+        fixtures.model("V40");
+        fixtures.type("Geladeira");
+        fixtures.brand("Brastemp");
+        fixtures.model("Frost");
+        fixtures.brand("Arno");
+        fixtures.model("Silence");
     }
 
     @Nested
@@ -80,6 +89,109 @@ class ServiceOrderControllerIT extends AbstractIntegrationTest {
 
             assertThat(order.getList("customerDevice.colors", String.class))
                     .containsExactly("branco");
+        }
+
+        @Test
+        void shouldPersistVoltageOnNewDeviceAndExposeItInOrderResponses() {
+            Map<String, Object> body = newDeviceBody();
+            newDeviceOf(body).put("voltage", "V127");
+
+            JsonPath order = post(body, HttpStatus.CREATED);
+
+            assertThat(order.getString("customerDevice.voltage")).isEqualTo("V127");
+            int id = order.getInt("id");
+            int customerDeviceId = order.getInt("customerDevice.id");
+            assertThat(
+                            jdbcTemplate.queryForObject(
+                                    "SELECT voltage FROM customer_devices WHERE id = ?",
+                                    String.class,
+                                    customerDeviceId))
+                    .isEqualTo("V127");
+            assertThat(get(PATH + "/" + id, HttpStatus.OK).getString("customerDevice.voltage"))
+                    .isEqualTo("V127");
+        }
+
+        @Test
+        void shouldRejectInvalidVoltageOnNewDevice() {
+            Map<String, Object> body = newDeviceBody();
+            newDeviceOf(body).put("voltage", "V999");
+            int ordersBefore = count("service_orders");
+            int devicesBefore = count("customer_devices");
+
+            JsonPath rejected = post(body, HttpStatus.BAD_REQUEST);
+
+            assertThat(rejected.getString("code")).isEqualTo("erro.validacao");
+            assertThat(rejected.getString("detail")).contains("V999");
+            assertThat(count("service_orders")).isEqualTo(ordersBefore);
+            assertThat(count("customer_devices")).isEqualTo(devicesBefore);
+        }
+
+        @Test
+        void shouldRejectMissingCatalogItemsOnNewDeviceWithoutCreatingThem() {
+            Map<String, Object> body = newDeviceBody();
+            newDeviceOf(body)
+                    .put(
+                            "typeBrandModel",
+                            Map.of(
+                                    "type", "Tipo Fantasma",
+                                    "brand", "Marca Fantasma",
+                                    "model", "Modelo Fantasma"));
+            int typesBefore = count("types");
+            int brandsBefore = count("brands");
+            int modelsBefore = count("models");
+            int ordersBefore = count("service_orders");
+            int devicesBefore = count("customer_devices");
+
+            JsonPath rejected = post(body, HttpStatus.BAD_REQUEST);
+
+            assertThat(rejected.getString("code")).isEqualTo("erro.validacao");
+            assertThat(rejected.getString("detail"))
+                    .contains("Tipo 'Tipo Fantasma' não existe no catálogo")
+                    .contains("Marca 'Marca Fantasma' não existe no catálogo")
+                    .contains("Modelo 'Modelo Fantasma' não existe no catálogo");
+            assertThat(count("types")).isEqualTo(typesBefore);
+            assertThat(count("brands")).isEqualTo(brandsBefore);
+            assertThat(count("models")).isEqualTo(modelsBefore);
+            assertThat(count("service_orders")).isEqualTo(ordersBefore);
+            assertThat(count("customer_devices")).isEqualTo(devicesBefore);
+        }
+
+        @Test
+        void shouldOnlyCreateTheCombinationWhenCatalogItemsAlreadyExist() {
+            int typesBefore = count("types");
+            int brandsBefore = count("brands");
+            int modelsBefore = count("models");
+            assertThat(
+                            jdbcTemplate.queryForObject(
+                                    "SELECT COUNT(*) FROM brands_models_types bmt"
+                                            + " JOIN types t ON t.id = bmt.id_type"
+                                            + " JOIN brands b ON b.id = bmt.id_brand"
+                                            + " JOIN models m ON m.id = bmt.id_model"
+                                            + " WHERE t.name_key = 'ventilador'"
+                                            + " AND b.name_key = 'mondial'"
+                                            + " AND m.name_key = 'v40'",
+                                    Integer.class))
+                    .isZero();
+
+            JsonPath order = post(newDeviceBody(), HttpStatus.CREATED);
+
+            assertThat(order.getString("customerDevice.type")).isEqualTo("ventilador");
+            assertThat(order.getString("customerDevice.brand")).isEqualTo("mondial");
+            assertThat(order.getString("customerDevice.model")).isEqualTo("v40");
+            assertThat(count("types")).isEqualTo(typesBefore);
+            assertThat(count("brands")).isEqualTo(brandsBefore);
+            assertThat(count("models")).isEqualTo(modelsBefore);
+            assertThat(
+                            jdbcTemplate.queryForObject(
+                                    "SELECT COUNT(*) FROM brands_models_types bmt"
+                                            + " JOIN types t ON t.id = bmt.id_type"
+                                            + " JOIN brands b ON b.id = bmt.id_brand"
+                                            + " JOIN models m ON m.id = bmt.id_model"
+                                            + " WHERE t.name_key = 'ventilador'"
+                                            + " AND b.name_key = 'mondial'"
+                                            + " AND m.name_key = 'v40'",
+                                    Integer.class))
+                    .isEqualTo(1);
         }
 
         @Test
@@ -804,6 +916,15 @@ class ServiceOrderControllerIT extends AbstractIntegrationTest {
                 "SELECT id_customer_device FROM service_orders WHERE id = ?",
                 Integer.class,
                 orderId);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> newDeviceOf(Map<String, Object> body) {
+        return (Map<String, Object>) body.get("newDevice");
+    }
+
+    private int count(String table) {
+        return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class);
     }
 
     private Map<String, Object> newDeviceBody() {

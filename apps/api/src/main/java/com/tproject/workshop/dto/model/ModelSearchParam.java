@@ -8,8 +8,10 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 public record ModelSearchParam(
-        @Schema(description = "Type ID to filter models", example = "1")
-                @NotNull(message = "O ID do tipo é obrigatório")
+        @Schema(
+                        description =
+                                "Type ID to filter models (optional; omit to search all types)",
+                        example = "1")
                 Integer typeId,
         @Schema(description = "Brand ID to filter models", example = "10")
                 @NotNull(message = "O ID da marca é obrigatório")
@@ -19,7 +21,7 @@ public record ModelSearchParam(
                 String query,
         @Schema(
                         description =
-                                "Also return the models the brand has only in other types (default false)",
+                                "Also return the models the brand has only in other types (default false; ignored when typeId is omitted)",
                         example = "false")
                 Boolean includeOtherTypes,
         @Schema(description = "Page number (0-based)", example = "0") @ValidPageNumber Integer page,

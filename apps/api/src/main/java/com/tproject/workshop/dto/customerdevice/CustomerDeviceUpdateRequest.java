@@ -19,4 +19,10 @@ public record CustomerDeviceUpdateRequest(
                 @Size(max = 120, message = "O apelido deve ter no máximo 120 caracteres")
                 String label,
         @Schema(description = "Updated physical notes", example = "Risco na tampa superior")
-                String physicalNotes) {}
+                String physicalNotes,
+        @Schema(
+                        description =
+                                "Device voltage: omitted/null keeps, enum value sets, empty string clears",
+                        example = "V220",
+                        allowableValues = {"V127", "V220", "BIVOLT", "BATTERY_DC", ""})
+                String voltage) {}

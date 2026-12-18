@@ -3,6 +3,7 @@ package com.tproject.workshop.service;
 import com.tproject.workshop.dto.customerdevice.CustomerDeviceCreateRequest;
 import com.tproject.workshop.dto.customerdevice.CustomerDeviceMergeRequest;
 import com.tproject.workshop.dto.customerdevice.CustomerDeviceUpdateRequest;
+import com.tproject.workshop.enums.DeviceVoltage;
 import com.tproject.workshop.exception.BadRequestException;
 import com.tproject.workshop.exception.NotFoundException;
 import com.tproject.workshop.exception.ServiceOrderConflictException;
@@ -57,7 +58,7 @@ public class CustomerDeviceCommands {
         CustomerDevice device = fetch(id);
         if (request.typeBrandModel() != null) {
             BrandsModelsTypes bmt =
-                    typeBrandModelService.createOrReturnExistentBrandModelType(
+                    typeBrandModelService.findExistentBrandModelTypeOrFail(
                             request.typeBrandModel());
             device.setBrandsModelsTypes(bmt);
         }
@@ -75,6 +76,12 @@ public class CustomerDeviceCommands {
         }
         if (request.physicalNotes() != null) {
             device.setPhysicalNotes(trimToNull(request.physicalNotes()));
+        }
+        if (request.voltage() != null) {
+            device.setVoltage(
+                    request.voltage().isEmpty()
+                            ? null
+                            : DeviceVoltage.parseOptional(request.voltage()));
         }
         customerDeviceRepository.save(device);
         return device.getId();
