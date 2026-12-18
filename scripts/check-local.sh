@@ -3,7 +3,8 @@ set -euo pipefail
 
 # Focused local verification for workshop_rest_api.
 # Runs spotlessApply + focused unit tests + ArchitectureTest, and auto-runs
-# OpenAPI lint (`--no-export`) when controller/DTO/OpenAPI files changed.
+# OpenAPI lint (exporting fresh spec if missing or --openapi is passed) when
+# controller/DTO/OpenAPI files changed.
 #
 # Usage:
 #   bash scripts/check-local.sh ["*TargetTest*"] [--it "*TargetIT"] [--openapi] [--all]
@@ -52,6 +53,11 @@ fi
 
 CHANGED="$(git status --porcelain 2>/dev/null || true)"
 if (( FORCE_OPENAPI )) || grep -Eq '(controller|dto|openapi|\.spectral\.yaml)' <<< "$CHANGED"; then
-  echo "==> bash scripts/lint-openapi.sh --no-export"
-  bash scripts/lint-openapi.sh --no-export
+  if [[ -f "apps/api/build/openapi/openapi.json" ]] && (( ! FORCE_OPENAPI )); then
+    echo "==> bash scripts/lint-openapi.sh --no-export"
+    bash scripts/lint-openapi.sh --no-export
+  else
+    echo "==> bash scripts/lint-openapi.sh"
+    bash scripts/lint-openapi.sh
+  fi
 fi
