@@ -17,7 +17,7 @@ class LabelScanPropertiesTest {
 
     @Test
     void shouldApplyDefaults_whenOptionalValuesAreMissing() {
-        LabelScanProperties properties = new LabelScanProperties(null, null, null);
+        LabelScanProperties properties = new LabelScanProperties(null, null, null, null);
 
         assertThat(properties.dailyLimit()).isEqualTo(100);
         assertThat(properties.sampleCollectionEnabled()).isFalse();
@@ -35,6 +35,7 @@ class LabelScanPropertiesTest {
                         Map.ofEntries(
                                 Map.entry(PREFIX + ".daily-limit", "0"),
                                 Map.entry(PREFIX + ".sample-collection-enabled", "true"),
+                                Map.entry(PREFIX + ".fake-fixture", " low_confidence "),
                                 Map.entry(PREFIX + ".extractor.mode", "fake"),
                                 Map.entry(
                                         PREFIX + ".extractor.base-url",
@@ -52,6 +53,7 @@ class LabelScanPropertiesTest {
 
         assertThat(properties.dailyLimit()).isZero();
         assertThat(properties.sampleCollectionEnabled()).isTrue();
+        assertThat(properties.fakeFixture()).isEqualTo("LOW_CONFIDENCE");
         assertThat(properties.normalizedMode()).isEqualTo("fake");
         assertThat(properties.extractor().baseUrl()).isEqualTo("https://extractor.example.test/v1");
         assertThat(properties.extractor().apiKey()).isEqualTo("top-secret-key");
@@ -73,7 +75,8 @@ class LabelScanPropertiesTest {
                         false,
                         new LabelScanProperties.Extractor(
                                 "FAKE", null, null, null, null, null, null, null, null, null, null,
-                                null, null, null));
+                                null, null, null),
+                        null);
 
         assertThat(properties.normalizedMode()).isEqualTo("fake");
         assertThatCode(properties::validate).doesNotThrowAnyException();
@@ -99,7 +102,8 @@ class LabelScanPropertiesTest {
                                 null,
                                 null,
                                 null,
-                                null));
+                                null),
+                        null);
 
         assertThatThrownBy(properties::validate)
                 .isInstanceOf(IllegalStateException.class)
@@ -128,7 +132,8 @@ class LabelScanPropertiesTest {
                                 null,
                                 null,
                                 10,
-                                Duration.ofMillis(-1)));
+                                Duration.ofMillis(-1)),
+                        null);
 
         assertThatThrownBy(properties::validate)
                 .hasMessageContaining("daily-limit must be zero or positive")
@@ -155,7 +160,8 @@ class LabelScanPropertiesTest {
                                 null,
                                 0,
                                 9,
-                                Duration.ofMillis(-1)));
+                                Duration.ofMillis(-1)),
+                        null);
 
         assertThatThrownBy(properties::validate)
                 .hasMessageContaining("api-key must be a single-line value without spaces")
@@ -188,7 +194,8 @@ class LabelScanPropertiesTest {
                                 null,
                                 null,
                                 null,
-                                null));
+                                null),
+                        null);
 
         assertThat(properties.toString())
                 .contains("apiKey=<set>")

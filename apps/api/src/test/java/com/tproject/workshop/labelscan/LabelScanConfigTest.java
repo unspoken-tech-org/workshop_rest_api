@@ -20,7 +20,8 @@ class LabelScanConfigTest {
                         false,
                         new LabelScanProperties.Extractor(
                                 "fake", null, null, null, null, null, null, null, null, null, null,
-                                null, null, null));
+                                null, null, null),
+                        null);
 
         assertThat(config.labelExtractor(properties, RestClient.builder()))
                 .isInstanceOf(FakeLabelExtractor.class);
@@ -46,7 +47,8 @@ class LabelScanConfigTest {
                                 null,
                                 null,
                                 null,
-                                null));
+                                null),
+                        null);
 
         assertThat(config.labelExtractor(properties, RestClient.builder()))
                 .isInstanceOf(ChatCompletionsLabelExtractor.class);
@@ -60,7 +62,8 @@ class LabelScanConfigTest {
                         false,
                         new LabelScanProperties.Extractor(
                                 "http", null, null, null, null, null, null, null, null, null, null,
-                                null, null, null));
+                                null, null, null),
+                        null);
 
         assertThatThrownBy(() -> config.labelExtractor(properties, RestClient.builder()))
                 .isInstanceOf(IllegalStateException.class)

@@ -35,6 +35,7 @@ app:
   label-scan:
     daily-limit: ${APP_LABEL_SCAN_DAILY_LIMIT:100}
     sample-collection-enabled: ${APP_LABEL_SCAN_SAMPLE_COLLECTION_ENABLED:false}
+    fake-fixture: ${APP_LABEL_SCAN_FAKE_FIXTURE:}
     retention:
       cron: ${APP_LABEL_SCAN_RETENTION_CRON:0 45 3 * * *}
     extractor:

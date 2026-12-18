@@ -4,6 +4,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 /**
  * Deterministic, network-free {@link LabelExtractor} for automated tests and E2E. The fixture is
@@ -17,16 +20,30 @@ import java.util.Optional;
 public class FakeLabelExtractor implements LabelExtractor {
 
     public static final String MARKER = "WORKSHOP_LABEL_FIXTURE:";
+    public static final String FIXTURE_HEADER = "X-Workshop-Label-Fixture";
     private static final String DEFAULT_KEY = "FULL";
     private static final String UNAVAILABLE_KEY = "UNAVAILABLE";
     private static final LabelExtractionTelemetry TELEMETRY =
             new LabelExtractionTelemetry("fake-label-extractor", 0L, 0, 0, 0L);
 
     private final Map<String, LabelExtractionResult> fixtures = fixtures();
+    private final String configuredFixture;
+
+    public FakeLabelExtractor() {
+        this(null);
+    }
+
+    public FakeLabelExtractor(String configuredFixture) {
+        this.configuredFixture = normalize(configuredFixture).orElse(null);
+    }
 
     @Override
     public LabelExtractionResult extract(LabelImage image) {
-        String key = fixtureKey(image.imageBytes()).orElse(DEFAULT_KEY);
+        String key =
+                headerFixture()
+                        .or(() -> Optional.ofNullable(configuredFixture))
+                        .or(() -> fixtureKey(image.imageBytes()))
+                        .orElse(DEFAULT_KEY);
         if (UNAVAILABLE_KEY.equals(key)) {
             throw new LabelExtractionUnavailableException("Label extraction is unavailable");
         }
@@ -94,6 +111,21 @@ public class FakeLabelExtractor implements LabelExtractor {
                 ExtractedField.empty(),
                 issue,
                 TELEMETRY);
+    }
+
+    private static Optional<String> headerFixture() {
+        RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
+        if (attributes instanceof ServletRequestAttributes servletAttributes) {
+            return normalize(servletAttributes.getRequest().getHeader(FIXTURE_HEADER));
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<String> normalize(String value) {
+        if (value == null || value.isBlank()) {
+            return Optional.empty();
+        }
+        return Optional.of(value.trim().toUpperCase(Locale.ROOT));
     }
 
     private static Optional<String> fixtureKey(byte[] bytes) {
