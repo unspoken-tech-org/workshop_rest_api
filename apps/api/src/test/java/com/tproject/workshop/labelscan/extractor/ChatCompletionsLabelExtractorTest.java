@@ -104,6 +104,58 @@ class ChatCompletionsLabelExtractorTest {
         server.verify();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"0000000000000000", "0000-0000", "XXXXXXXX", "---"})
+    void shouldDiscardDegenerateSerialNumber_whenExtractingLabel(String serial) {
+        createExtractor(defaultExtractor(BASE_URL, 800));
+        String response =
+                chatResponse(
+                        """
+                        {
+                          "brand": {"value": "Brastemp", "confidence": 0.9},
+                          "model": {"value": "BRM54", "confidence": 0.9},
+                          "labelType": {"value": "Purificador de Água", "confidence": 0.9},
+                          "serialNumber": {"value": "%s", "confidence": 0.8},
+                          "voltage": {"value": "V127", "confidence": 0.9},
+                          "qualityIssue": null
+                        }
+                        """
+                                .formatted(serial));
+        server.expect(requestTo(ENDPOINT))
+                .andRespond(withSuccess(response, MediaType.APPLICATION_JSON));
+
+        LabelExtractionResult result = extractor.extract(LABEL_IMAGE);
+
+        assertThat(result.serialNumber().value()).isNull();
+        assertThat(result.serialNumber().confidence()).isZero();
+        assertThat(result.model()).isEqualTo(ExtractedField.of("BRM54", 0.9));
+        server.verify();
+    }
+
+    @Test
+    void shouldPreserveValidSerialNumber_whenExtractingLabel() {
+        createExtractor(defaultExtractor(BASE_URL, 800));
+        String response =
+                chatResponse(
+                        """
+                        {
+                          "brand": {"value": "Brastemp", "confidence": 0.9},
+                          "model": {"value": "BRM54", "confidence": 0.9},
+                          "labelType": {"value": "Purificador de Água", "confidence": 0.9},
+                          "serialNumber": {"value": "0083978-18A01", "confidence": 0.9},
+                          "voltage": {"value": "V127", "confidence": 0.9},
+                          "qualityIssue": null
+                        }
+                        """);
+        server.expect(requestTo(ENDPOINT))
+                .andRespond(withSuccess(response, MediaType.APPLICATION_JSON));
+
+        LabelExtractionResult result = extractor.extract(LABEL_IMAGE);
+
+        assertThat(result.serialNumber()).isEqualTo(ExtractedField.of("0083978-18A01", 0.9));
+        server.verify();
+    }
+
     @Test
     void shouldParseMarkdownFencedFallbackJson_andNormalizeInvalidVoltageToNull() {
         createExtractor(defaultExtractor(BASE_URL, 800));
