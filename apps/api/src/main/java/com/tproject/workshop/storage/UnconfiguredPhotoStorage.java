@@ -26,6 +26,11 @@ final class UnconfiguredPhotoStorage implements PhotoStorage {
     }
 
     @Override
+    public boolean isConfigured() {
+        return false;
+    }
+
+    @Override
     public void delete(String key) {
         throw PhotoStorageUnavailableException.notConfigured();
     }

@@ -16,11 +16,17 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.LongSupplier;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
@@ -54,6 +60,8 @@ public class ChatCompletionsLabelExtractor implements LabelExtractor {
     private static final ObjectMapper MAPPER = JsonMapper.builder().build();
     private static final Set<String> VALID_VOLTAGES =
             Set.of("V127", "V220", "BIVOLT", "BATTERY_DC");
+    private static final ExecutorService ATTEMPT_EXECUTOR =
+            Executors.newVirtualThreadPerTaskExecutor();
     private static final BigDecimal MICROS_PER_UNIT = new BigDecimal("1000000");
 
     private final LabelScanProperties.Extractor properties;
@@ -98,8 +106,7 @@ public class ChatCompletionsLabelExtractor implements LabelExtractor {
             }
             attempt++;
             try {
-                String responseBody =
-                        send(image, clientFactory.create(Duration.ofNanos(remainingNanos)));
+                String responseBody = sendWithinBudget(image, remainingNanos);
                 return parseResponse(responseBody, startedNanos);
             } catch (RestClientResponseException e) {
                 int status = e.getStatusCode().value();
@@ -116,7 +123,7 @@ public class ChatCompletionsLabelExtractor implements LabelExtractor {
                         status,
                         attempt,
                         maxAttempts);
-            } catch (RestClientException e) {
+            } catch (RestClientException | AttemptTimedOutException e) {
                 log.warn(
                         "Label extraction transient network failure (attempt={}/{})",
                         attempt,
@@ -139,6 +146,38 @@ public class ChatCompletionsLabelExtractor implements LabelExtractor {
         }
         log.warn("Label extraction unavailable after {} attempt(s)", attempt);
         throw unavailable();
+    }
+
+    /**
+     * Runs one attempt bounded by the remaining budget as a whole (connect, headers and body): a
+     * slow-dripping response cannot outlive the deadline, as socket read timeouts alone allow.
+     */
+    private String sendWithinBudget(LabelImage image, long remainingNanos) {
+        RestClient client = clientFactory.create(Duration.ofNanos(remainingNanos));
+        CompletableFuture<String> call =
+                CompletableFuture.supplyAsync(() -> send(image, client), ATTEMPT_EXECUTOR);
+        try {
+            return call.get(remainingNanos, TimeUnit.NANOSECONDS);
+        } catch (TimeoutException e) {
+            call.cancel(true);
+            throw new AttemptTimedOutException();
+        } catch (InterruptedException e) {
+            call.cancel(true);
+            Thread.currentThread().interrupt();
+            throw new LabelExtractionUnavailableException("Label extraction was interrupted");
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            throw unavailable();
+        }
+    }
+
+    /** One attempt exceeded the remaining total budget. */
+    private static final class AttemptTimedOutException extends RuntimeException {
+        AttemptTimedOutException() {
+            super("Label extraction attempt exceeded the total budget", null, false, false);
+        }
     }
 
     private String send(LabelImage image, RestClient client) {
@@ -487,8 +526,7 @@ public class ChatCompletionsLabelExtractor implements LabelExtractor {
             LabelScanProperties.Extractor properties,
             RestClient.Builder restClientBuilder,
             Duration remaining) {
-        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
-        requestFactory.setConnectTimeout(remaining);
+        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory();
         requestFactory.setReadTimeout(remaining);
         return restClientBuilder
                 .clone()

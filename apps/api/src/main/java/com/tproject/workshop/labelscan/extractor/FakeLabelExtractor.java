@@ -11,12 +11,14 @@ import java.util.Optional;
  * without a known marker it returns the {@code FULL} fixture.
  *
  * <p>Supported keys: {@code FULL}, {@code PARTIAL}, {@code LOW_CONFIDENCE}, {@code EMPTY}, {@code
- * BLURRY}, {@code GLARE}, {@code TOO_DARK}, {@code CUT_OFF}.
+ * BLURRY}, {@code GLARE}, {@code TOO_DARK}, {@code CUT_OFF}; {@code UNAVAILABLE} throws {@link
+ * LabelExtractionUnavailableException}.
  */
 public class FakeLabelExtractor implements LabelExtractor {
 
     public static final String MARKER = "WORKSHOP_LABEL_FIXTURE:";
     private static final String DEFAULT_KEY = "FULL";
+    private static final String UNAVAILABLE_KEY = "UNAVAILABLE";
     private static final LabelExtractionTelemetry TELEMETRY =
             new LabelExtractionTelemetry("fake-label-extractor", 0L, 0, 0, 0L);
 
@@ -25,6 +27,9 @@ public class FakeLabelExtractor implements LabelExtractor {
     @Override
     public LabelExtractionResult extract(LabelImage image) {
         String key = fixtureKey(image.imageBytes()).orElse(DEFAULT_KEY);
+        if (UNAVAILABLE_KEY.equals(key)) {
+            throw new LabelExtractionUnavailableException("Label extraction is unavailable");
+        }
         return fixtures.getOrDefault(key, fixtures.get(DEFAULT_KEY));
     }
 

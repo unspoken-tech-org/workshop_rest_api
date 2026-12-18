@@ -14,6 +14,7 @@ import java.util.Optional;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.core.exception.SdkException;
+import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.http.SdkHttpFullRequest;
 import software.amazon.awssdk.http.SdkHttpMethod;
 import software.amazon.awssdk.http.SdkHttpRequest;
@@ -146,6 +147,28 @@ public final class S3PhotoStorage implements PhotoStorage, AutoCloseable {
             throw PhotoStorageUnavailableException.failed("head", e);
         } catch (SdkException e) {
             throw PhotoStorageUnavailableException.failed("head", e);
+        }
+    }
+
+    @Override
+    public void put(String key, byte[] content, String contentType) {
+        requireKey(key);
+        if (content == null || content.length == 0) {
+            throw new IllegalArgumentException("content must not be empty");
+        }
+        if (contentType == null || contentType.isBlank() || hasLineBreak(contentType)) {
+            throw new IllegalArgumentException("contentType must be a single-line value");
+        }
+        try {
+            client.putObject(
+                    b ->
+                            b.bucket(properties.bucket())
+                                    .key(key)
+                                    .contentType(contentType)
+                                    .contentLength((long) content.length),
+                    RequestBody.fromBytes(content));
+        } catch (SdkException e) {
+            throw PhotoStorageUnavailableException.failed("put", e);
         }
     }
 

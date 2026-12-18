@@ -35,6 +35,8 @@ app:
   label-scan:
     daily-limit: ${APP_LABEL_SCAN_DAILY_LIMIT:100}
     sample-collection-enabled: ${APP_LABEL_SCAN_SAMPLE_COLLECTION_ENABLED:false}
+    retention:
+      cron: ${APP_LABEL_SCAN_RETENTION_CRON:0 45 3 * * *}
     extractor:
       mode: ${APP_LABEL_SCAN_EXTRACTOR_MODE:http}
       base-url: ${APP_LABEL_SCAN_EXTRACTOR_BASE_URL:}

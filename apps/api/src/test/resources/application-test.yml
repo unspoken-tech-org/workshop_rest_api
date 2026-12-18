@@ -65,5 +65,9 @@ app:
     cleanup:
       cron: "-"
   label-scan:
+    # Amostras só ficam disponíveis quando o teste liga o storage S3 de teste.
+    sample-collection-enabled: true
+    retention:
+      cron: "-"
     extractor:
       mode: fake

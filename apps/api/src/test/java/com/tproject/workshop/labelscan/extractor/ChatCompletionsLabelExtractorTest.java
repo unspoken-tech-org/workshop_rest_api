@@ -11,8 +11,12 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.sun.net.httpserver.HttpServer;
 import com.tproject.workshop.labelscan.LabelScanProperties;
+import java.io.IOException;
+import java.io.OutputStream;
 import java.math.BigDecimal;
+import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -274,6 +278,56 @@ class ChatCompletionsLabelExtractorTest {
         assertThat(sleeps).containsExactly(Duration.ofMillis(60));
         assertThat(remainingTimeouts).hasSize(2);
         server.verify();
+    }
+
+    @Test
+    void shouldBoundWholeAttemptByTotalBudget_whenProviderDripsTheResponseSlowly()
+            throws Exception {
+        HttpServer slow = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        slow.createContext(
+                "/v1/chat/completions",
+                exchange -> {
+                    exchange.sendResponseHeaders(200, 0);
+                    try (OutputStream body = exchange.getResponseBody()) {
+                        for (int i = 0; i < 40; i++) {
+                            body.write(' ');
+                            body.flush();
+                            Thread.sleep(100);
+                        }
+                    } catch (InterruptedException | IOException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                });
+        slow.start();
+        try {
+            String baseUrl = "http://127.0.0.1:" + slow.getAddress().getPort() + "/v1";
+            ChatCompletionsLabelExtractor realClock =
+                    new ChatCompletionsLabelExtractor(
+                            new LabelScanProperties.Extractor(
+                                    "http",
+                                    baseUrl,
+                                    API_KEY,
+                                    "vision-model",
+                                    Duration.ofMillis(400),
+                                    "none",
+                                    true,
+                                    false,
+                                    null,
+                                    null,
+                                    null,
+                                    800,
+                                    1,
+                                    Duration.ZERO),
+                            RestClient.builder());
+            long started = System.nanoTime();
+
+            assertThatThrownBy(() -> realClock.extract(LABEL_IMAGE))
+                    .isInstanceOf(LabelExtractionUnavailableException.class);
+            assertThat(Duration.ofNanos(System.nanoTime() - started))
+                    .isLessThan(Duration.ofMillis(1500));
+        } finally {
+            slow.stop(0);
+        }
     }
 
     @ParameterizedTest
